@@ -1070,6 +1070,7 @@ AI tool: Claude Code (Anthropic). The user compared Cape San Agustin on Google M
 - **Cause:** in dark mode the keyless map used Esri's Dark Gray Canvas. That style draws a simplified coastline and almost no roads, beaches or place names in Davao Oriental, so a correct pin looked like it pointed at nothing. The saved coordinates (6.2693, 126.1930, from OpenStreetMap) were not changed; whether they match Google's pin exactly was not checked (Google Maps can't be read by the AI tools, and a Wikidata cross-check did not finish).
 - **Fix** (`components/map/mapHtml.ts`): dark mode now uses the detailed Esri World Street Map, like light mode. A single destination's map opens at zoom 16 instead of 14.
 - **Checks:** map tests updated (18/18 passed), `npx tsc --noEmit` passed. Not checked in a browser.
+- **Shipped:** pushed to `main` as df59463 (Vercel redeploys the website from it).
 
 ---
 
