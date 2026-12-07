@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView,
+  View, Text, StyleSheet, ScrollView, Animated,
   TouchableOpacity, KeyboardAvoidingView, Platform, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,6 +11,10 @@ import { Typography } from '../../constants/tokens';
 import { BrandLogo } from '../../components/brand/Kiko';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { promptGoogleProfile } from '../../services/auth/googlePrompt';
+import { useLockout } from '../../services/auth/useLockout';
+import { FadeIn } from '../../components/motion/FadeIn';
+import { PressableScale } from '../../components/motion/PressableScale';
+import { useShake } from '../../components/motion/useShake';
 
 
 export default function SignInScreen() {
@@ -28,14 +32,20 @@ export default function SignInScreen() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const lockout = useLockout();
+  const { shakeStyle, shake } = useShake();
 
   async function handleSignIn() {
-    if (!email.trim() || !password) { setError('Please enter your email and password.'); return; }
+    if (lockout.locked) return;
+    if (!email.trim() || !password) { setError('Please enter your email and password.'); shake(); return; }
     setLoading(true); setError('');
     try {
       await signIn({ email: email.trim(), password });
     } catch (err: unknown) {
+      lockout.noteError(err);
       setError(err instanceof Error ? err.message : 'Sign in failed. Please try again.');
+      setPassword('');
+      shake();
     } finally { setLoading(false); }
   }
 
@@ -73,7 +83,8 @@ export default function SignInScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: colors.background }}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.formWrapper}>
-            <View style={[styles.formCard, { backgroundColor: colors.surface }]}>
+            <FadeIn scale duration={380}>
+            <Animated.View style={[styles.formCard, { backgroundColor: colors.surface }, shakeStyle]}>
               {/* Header */}
               <Text style={[styles.welcomeLabel, { color: colors.accent }]}>WELCOME TO KALAWGUIDE</Text>
               <Text style={[styles.heading, { color: colors.text }]}>Your next adventure{'\n'}starts here.</Text>
@@ -82,10 +93,27 @@ export default function SignInScreen() {
               </Text>
 
               {/* Error */}
-              {!!error && (
-                <View style={[styles.errorBanner, { backgroundColor: colors.danger + '20', borderColor: colors.danger }]}>
-                  <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
-                </View>
+              {lockout.locked ? (
+                <FadeIn duration={200} key="lock">
+                  <View
+                    style={[styles.errorBanner, { backgroundColor: colors.warning + '18', borderColor: colors.warning }]}
+                    accessibilityLiveRegion="polite"
+                  >
+                    <Text style={[styles.lockTitle, { color: colors.warning }]}>🔒 Account temporarily locked</Text>
+                    <Text style={[styles.errorText, { color: colors.text }]}>
+                      Too many failed attempts. You can try again in {lockout.countdown}.
+                    </Text>
+                  </View>
+                </FadeIn>
+              ) : !!error && (
+                <FadeIn duration={200} key={error}>
+                  <View
+                    style={[styles.errorBanner, { backgroundColor: colors.danger + '20', borderColor: colors.danger }]}
+                    accessibilityLiveRegion="polite"
+                  >
+                    <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+                  </View>
+                </FadeIn>
               )}
 
               {/* Email field */}
@@ -148,16 +176,17 @@ export default function SignInScreen() {
               </Text>
 
               {/* Sign In button */}
-              <TouchableOpacity
-                style={[styles.primaryBtn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1 }]}
+              <PressableScale
+                style={[styles.primaryBtn, { backgroundColor: colors.primary, opacity: loading || lockout.locked ? 0.5 : 1 }]}
                 onPress={handleSignIn}
-                disabled={loading}
-                activeOpacity={0.8}
+                disabled={loading || lockout.locked}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: loading || lockout.locked, busy: loading }}
               >
                 <Text style={[styles.primaryBtnText, { color: colors.onPrimary }]}>
-                  {loading ? 'Signing in…' : 'Sign In'}
+                  {lockout.locked ? `Try again in ${lockout.countdown}` : loading ? 'Signing in…' : 'Sign In'}
                 </Text>
-              </TouchableOpacity>
+              </PressableScale>
 
               {/* Google — signs in a returning user, creates the account for a new one */}
               <View style={styles.orRow}>
@@ -173,7 +202,8 @@ export default function SignInScreen() {
                   New to KalawGuide? Create an Account
                 </Text>
               </TouchableOpacity>
-            </View>
+            </Animated.View>
+            </FadeIn>
           </View>
 
           <Text style={[styles.legal, { color: colors.muted }]}>
@@ -207,6 +237,7 @@ const styles = StyleSheet.create({
   headingSubtitle: { fontFamily: Typography.fontFamilyBody, fontSize: 15, marginTop: -10 },
   errorBanner: { padding: 12, borderRadius: 8, borderWidth: 1 },
   errorText: { fontFamily: Typography.fontFamilyBody, fontSize: 13 },
+  lockTitle: { fontFamily: Typography.fontFamilyBody, fontSize: 14, fontWeight: Typography.weight.bold, marginBottom: 2 },
   field: {
     borderWidth: 1, borderRadius: 12,
     paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, gap: 6,

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import { TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -12,6 +12,10 @@ import { Typography, Spacing, Radius } from '../../constants/tokens';
 import { rw } from '../../utils/responsive';
 import { Kiko } from '../../components/brand/Kiko';
 import { promptGoogleProfile, completeGoogleRedirect, hasGoogleRedirect } from '../../services/auth/googlePrompt';
+import { useLockout } from '../../services/auth/useLockout';
+import { FadeIn } from '../../components/motion/FadeIn';
+import { useShake } from '../../components/motion/useShake';
+import { staggerDelay } from '../../components/motion/motion';
 
 
 export default function WebSignInScreen() {
@@ -26,6 +30,8 @@ export default function WebSignInScreen() {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const passwordRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  const lockout = useLockout();
+  const { shakeStyle, shake } = useShake();
 
   function validate() {
     const e: typeof errors = {};
@@ -37,13 +43,17 @@ export default function WebSignInScreen() {
   }
 
   async function handleSignIn() {
-    if (!validate()) return;
+    if (lockout.locked) return;
+    if (!validate()) { shake(); return; }
     setLoading(true);
     setErrors({});
     try {
       await signIn({ email: email.trim(), password });
     } catch (err: unknown) {
+      lockout.noteError(err);
       setErrors({ general: err instanceof Error ? err.message : 'Sign in failed.' });
+      setPassword('');
+      shake();
     } finally {
       setLoading(false);
     }
@@ -80,17 +90,17 @@ export default function WebSignInScreen() {
         {/* Left — travel invitation */}
         <View {...rw('hide-sm')} style={styles.invitation}>
           <View style={[styles.invitationInner, { backgroundColor: colors.subtle, borderWidth: 1, borderColor: colors.border }]}>
-            <Kiko pose="map" height={170} />
+            <FadeIn scale duration={420}><Kiko pose="map" height={170} /></FadeIn>
             <Text style={[styles.inviteTitle, { color: colors.text }]}>Welcome back to{'\n'}KalawGuide</Text>
             <Text style={[styles.inviteDesc, { color: colors.muted }]}>
               Your travel companion for Mati City, Davao Oriental. Discover destinations, plan budgets, and explore local businesses.
             </Text>
             <View style={styles.inviteFeatures}>
-              {FEATURES.map(f => (
-                <View key={f} style={styles.inviteFeatureRow}>
+              {FEATURES.map((f, i) => (
+                <FadeIn key={f} delay={staggerDelay(i, 200)} style={styles.inviteFeatureRow}>
                   <Text style={[styles.inviteFeatureDot, { color: colors.primary }]}>✦</Text>
                   <Text style={[styles.inviteFeatureText, { color: colors.text }]}>{f}</Text>
-                </View>
+                </FadeIn>
               ))}
             </View>
           </View>
@@ -98,7 +108,8 @@ export default function WebSignInScreen() {
 
         {/* Right — form card */}
         <View {...rw('full')} style={styles.formSide}>
-          <View {...rw('card')} style={[styles.formCard, { backgroundColor: colors.surface }]}>
+          <FadeIn scale duration={380} delay={80}>
+          <Animated.View {...rw('card')} style={[styles.formCard, { backgroundColor: colors.surface }, shakeStyle]}>
             <Text style={[styles.formTitle, { color: colors.text }]}>Sign In</Text>
             <Text style={[styles.formSub, { color: colors.muted }]}>Continue your journey</Text>
 
@@ -110,10 +121,27 @@ export default function WebSignInScreen() {
               <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             </View>
 
-            {errors.general && (
-              <View style={[styles.errorBanner, { backgroundColor: colors.danger + '20', borderColor: colors.danger }]}>
-                <Text style={[styles.errorText, { color: colors.danger }]}>{errors.general}</Text>
-              </View>
+            {lockout.locked ? (
+              <FadeIn duration={200} key="lock">
+                <View
+                  style={[styles.errorBanner, { backgroundColor: colors.warning + '18', borderColor: colors.warning }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Text style={[styles.lockTitle, { color: colors.warning }]}>🔒 Account temporarily locked</Text>
+                  <Text style={[styles.errorText, { color: colors.text }]}>
+                    Too many failed attempts. You can try again in {lockout.countdown}.
+                  </Text>
+                </View>
+              </FadeIn>
+            ) : errors.general && (
+              <FadeIn duration={200} key={errors.general}>
+                <View
+                  style={[styles.errorBanner, { backgroundColor: colors.danger + '20', borderColor: colors.danger }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Text style={[styles.errorText, { color: colors.danger }]}>{errors.general}</Text>
+                </View>
+              </FadeIn>
             )}
 
             <KalawInput label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} blurOnSubmit={false} error={errors.email} />
@@ -123,7 +151,14 @@ export default function WebSignInScreen() {
               <Text style={[styles.forgotText, { color: colors.primary }]}>Forgot password?</Text>
             </TouchableOpacity>
 
-            <KalawButton label="Sign In" onPress={handleSignIn} loading={loading} fullWidth size="lg" />
+            <KalawButton
+              label={lockout.locked ? `Try again in ${lockout.countdown}` : 'Sign In'}
+              onPress={handleSignIn}
+              loading={loading}
+              disabled={lockout.locked}
+              fullWidth
+              size="lg"
+            />
 
             <View style={styles.switchRow}>
               <Text style={[styles.switchText, { color: colors.muted }]}>Don't have an account? </Text>
@@ -136,7 +171,8 @@ export default function WebSignInScreen() {
                 <Text style={[styles.switchLink, { color: colors.primary }]}>Register as Business Owner</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </Animated.View>
+          </FadeIn>
         </View>
       </View>
     </WebLayout>
@@ -185,6 +221,7 @@ const styles = StyleSheet.create({
 
   errorBanner: { padding: Spacing.md, borderRadius: Radius.sm, borderWidth: 1 },
   errorText: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.body },
+  lockTitle: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.body, fontWeight: Typography.weight.bold, marginBottom: 2 },
 
   forgotText: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.body, textAlign: 'right' },
 

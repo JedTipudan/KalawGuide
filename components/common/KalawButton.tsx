@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  TouchableOpacity,
   Text,
   ActivityIndicator,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Typography, Spacing, Radius, TouchTarget } from '../../constants/tokens';
+import { PressableScale } from '../motion/PressableScale';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
@@ -56,11 +56,11 @@ export function KalawButton({
   };
 
   return (
-    <TouchableOpacity
+    <PressableScale
       style={containerStyle}
+      outerStyle={fullWidth ? { width: '100%' } : undefined}
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
@@ -73,7 +73,7 @@ export function KalawButton({
       ) : (
         <Text style={labelStyle}>{label}</Text>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 

@@ -6,11 +6,14 @@ import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
 import { logActivity } from '../../services/admin/activityLog';
 import { now } from '../../utils/helpers';
+import { unlockUser } from '../../services/auth/authService';
+import { activeLock } from '../../services/auth/loginLimiter';
 import { rw } from '../../utils/responsive';
 
 interface UserRow {
   id: string; email: string; display_name: string;
   role: string; provider: string; status: string; created_at: string;
+  failed_login_count: number | null; locked_until: string | null;
 }
 
 const ROLE_COLORS: Record<string, string> = {
@@ -37,7 +40,7 @@ export default function WebAdminUsersScreen() {
   const load = useCallback(async () => {
     try {
       const db = await getDatabase();
-      let query = 'SELECT id, email, display_name, role, provider, status, created_at FROM users WHERE 1=1';
+      let query = 'SELECT id, email, display_name, role, provider, status, created_at, failed_login_count, locked_until FROM users WHERE 1=1';
       const params: string[] = [];
 
       if (roleFilter === 'blocked') {
@@ -89,6 +92,14 @@ export default function WebAdminUsersScreen() {
   }
 
   const isBlocked = (u: UserRow) => u.status === 'blocked';
+  const isLocked = (u: UserRow) => !!activeLock({ failedCount: u.failed_login_count ?? 0, lockedUntil: u.locked_until });
+
+  async function unlock(u: UserRow) {
+    if (!window.confirm(`Unlock ${u.display_name}? They can try to sign in again right away.`)) return;
+    await unlockUser(u.id);
+    await logActivity({ userId: currentUser?.id ?? null, action: 'account_unlocked', entityType: 'user', entityId: u.id, entityName: u.display_name });
+    await load();
+  }
 
   return (
     <AdminShell activeLabel="User Management">
@@ -191,12 +202,19 @@ export default function WebAdminUsersScreen() {
                   <View style={s.cell}>
                     {blocked
                       ? <View style={[s.badge, { backgroundColor: colors.danger + '20' }]}><Text style={[s.badgeText, { color: colors.danger }]}>🚫 Blocked</Text></View>
-                      : <View style={[s.badge, { backgroundColor: colors.success + '20' }]}><Text style={[s.badgeText, { color: colors.success }]}>✅ Active</Text></View>
+                      : isLocked(u)
+                        ? <View style={[s.badge, { backgroundColor: colors.warning + '20' }]}><Text style={[s.badgeText, { color: colors.warning }]}>🔒 Locked</Text></View>
+                        : <View style={[s.badge, { backgroundColor: colors.success + '20' }]}><Text style={[s.badgeText, { color: colors.success }]}>✅ Active</Text></View>
                     }
                   </View>
 
                   {/* Actions */}
                   <View style={[s.cell, s.actions]}>
+                    {!isSelf && isLocked(u) && (
+                      <TouchableOpacity style={[s.actionBtn, { borderColor: colors.warning + '60', backgroundColor: colors.warning + '10' }]} onPress={() => unlock(u)}>
+                        <Text style={[s.actionText, { color: colors.warning }]}>🔓 Unlock</Text>
+                      </TouchableOpacity>
+                    )}
                     {!isSelf && u.role !== 'admin' && (
                       <>
                         <TouchableOpacity

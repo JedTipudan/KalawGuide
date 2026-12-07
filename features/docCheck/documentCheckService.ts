@@ -94,6 +94,14 @@ export async function checkDocument(documentId: string, deps: Deps = {}): Promis
     )
     : [];
 
+  // 4. Names the AI read on this business's other documents (the owner's ID is checked against them).
+  const siblings = await db.getAllAsync<{ findings: string | null }>(
+    `SELECT dc.findings FROM document_checks dc JOIN business_documents bd ON bd.id = dc.document_id
+     WHERE bd.business_id = ? AND dc.document_id <> ? AND bd.document_type <> 'valid_id'`,
+    [doc.business_id, doc.id]
+  );
+  const namesOnOtherDocuments = siblings.flatMap(r => safeJson<AiFindings | null>(r.findings, null)?.namesOnDocument ?? []);
+
   const hit = (r: { business_name: string; label: string }): DuplicateHit => ({ businessName: r.business_name, label: r.label });
   const decision = decide(findings, {
     sameImageElsewhere: sameImage.filter(r => r.business_id !== doc.business_id).map(hit),
@@ -101,7 +109,12 @@ export async function checkDocument(documentId: string, deps: Deps = {}): Promis
     sameImageOtherType: sameImage.filter(r => r.business_id === doc.business_id).map(r => r.label),
     lowQuality: !!image && image.data.length < LOW_QUALITY_LENGTH,
     unreadable: !image,
-  }, deps.today);
+  }, deps.today, {
+    documentType: doc.document_type,
+    businessName: doc.business_name,
+    ownerName: doc.owner_name,
+    namesOnOtherDocuments,
+  });
   if (aiError) decision.flags.push({ level: 'info', text: `The AI could not read it this time (${aiError}). Try again later.` });
 
   const summary = findings?.summary || (image ? 'Checked against KalawGuide records only.' : 'The file could not be read.');

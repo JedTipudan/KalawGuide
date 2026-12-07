@@ -13,6 +13,9 @@ import { placeImage } from '../../../utils/placeImages';
 import { feeLabel } from '../../../utils/priceLabel';
 import { Typography, Spacing } from '../../../constants/tokens';
 import { BrandLogo, Kiko } from '../../../components/brand/Kiko';
+import { FadeIn } from '../../../components/motion/FadeIn';
+import { PressableScale } from '../../../components/motion/PressableScale';
+import { staggerDelay } from '../../../components/motion/motion';
 
 interface DestRow {
   id: string; name: string; location: string;
@@ -66,9 +69,11 @@ export default function HomeScreen() {
         {/* Content */}
         <View style={styles.content}>
           {/* Greeting */}
-          <Text style={[styles.greeting, { color: colors.text }]}>
-            Where to next, {firstName}?
-          </Text>
+          <FadeIn>
+            <Text style={[styles.greeting, { color: colors.text }]}>
+              Where to next, {firstName}?
+            </Text>
+          </FadeIn>
 
           {/* Search bar */}
           <TouchableOpacity
@@ -108,10 +113,11 @@ export default function HomeScreen() {
           </View>
 
           {/* Hero banner */}
-          <TouchableOpacity
+          <FadeIn delay={staggerDelay(2)} scale>
+          <PressableScale
             style={[styles.heroBanner, { backgroundColor: colors.subtle }]}
             onPress={() => router.push('/(tourist)/map' as any)}
-            activeOpacity={0.85}
+            pressedScale={0.98}
             accessibilityRole="button"
             accessibilityLabel="Open the live map with Kiko"
           >
@@ -120,19 +126,22 @@ export default function HomeScreen() {
               <Text style={[styles.heroCta, { color: colors.primary }]}>Kiko spotted new places → see the map</Text>
             </View>
             <Kiko pose="lookout" height={150} style={styles.heroKiko} />
-          </TouchableOpacity>
+          </PressableScale>
+          </FadeIn>
 
           {/* Find your next */}
           <Text style={[styles.sectionLabel, { color: colors.text }]}>Find your next favorite place</Text>
 
           {/* Destination cards row */}
           <View style={styles.destRow}>
-            {featured.map(dest => (
-              <TouchableOpacity
-                key={dest.id}
+            {featured.map((dest, i) => (
+              <FadeIn key={dest.id} delay={staggerDelay(i, 160)} style={{ flex: 1 }}>
+              <PressableScale
+                outerStyle={{ flex: 1 }}
                 style={[styles.destCard, { backgroundColor: colors.surface }]}
                 onPress={() => router.push({ pathname: '/(tourist)/destination/[id]', params: { id: dest.id } } as any)}
-                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={dest.name}
               >
                 <View style={styles.destImageBox}>
                   <Image source={placeImage(dest.name, dest.cover_image_url)} style={styles.destImage} resizeMode="cover" />
@@ -143,7 +152,8 @@ export default function HomeScreen() {
                     {feeLabel(dest.estimated_fee, dest.fee_verified).replace(' / person', '')}
                   </Text>
                 </View>
-              </TouchableOpacity>
+              </PressableScale>
+              </FadeIn>
             ))}
           </View>
 

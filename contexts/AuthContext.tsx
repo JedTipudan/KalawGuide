@@ -9,6 +9,7 @@ import {
   updateUserRole,
 } from '../services/auth/authService';
 import { logActivity } from '../services/admin/activityLog';
+import { isAccountLockedError } from '../services/auth/loginLimiter';
 
 interface AuthContextValue {
   user: User | null;
@@ -85,7 +86,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       session = await signInWithEmail(credentials);
     } catch (e) {
-      logActivity({ userId: null, action: 'sign_in_failed', entityType: 'system', entityId: 'auth', entityName: credentials.email });
+      const action = isAccountLockedError(e) ? (e.justLocked ? 'account_locked' : 'sign_in_locked') : 'sign_in_failed';
+      logActivity({ userId: null, action, entityType: 'system', entityId: 'auth', entityName: credentials.email });
       throw e;
     }
     setUser(session.user);

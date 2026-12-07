@@ -11,6 +11,9 @@ import { getDatabase } from '../../../database/migrations/init';
 import { placeImage } from '../../../utils/placeImages';
 import { feeLabel } from '../../../utils/priceLabel';
 import { Typography, Spacing } from '../../../constants/tokens';
+import { FadeIn } from '../../../components/motion/FadeIn';
+import { PressableScale } from '../../../components/motion/PressableScale';
+import { staggerDelay } from '../../../components/motion/motion';
 
 interface DestinationRow {
   id: string; name: string; description: string;
@@ -98,12 +101,14 @@ export default function ExploreScreen() {
               <Text style={[styles.emptyText, { color: colors.muted }]}>No destinations found.</Text>
             </View>
           ) : (
-            destinations.map(dest => (
-              <TouchableOpacity
-                key={dest.id}
+            destinations.map((dest, i) => (
+              <FadeIn key={dest.id} delay={staggerDelay(i)}>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={dest.name}
+                pressedScale={0.98}
                 style={[styles.destCard, { backgroundColor: colors.surface }]}
                 onPress={() => router.push({ pathname: '/(tourist)/destination/[id]', params: { id: dest.id } } as any)}
-                activeOpacity={0.85}
               >
                 <Image source={placeImage(dest.name, dest.cover_image_url, dest.category_name)} style={styles.destImage} resizeMode="cover" />
                 <View style={styles.destInfo}>
@@ -117,7 +122,8 @@ export default function ExploreScreen() {
                   </Text>
                   <Text style={[styles.destViewDetails, { color: colors.primary }]}>View Details  ↗</Text>
                 </View>
-              </TouchableOpacity>
+              </PressableScale>
+              </FadeIn>
             ))
           )}
 

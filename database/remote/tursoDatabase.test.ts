@@ -183,7 +183,17 @@ describe('Shared online database: the instructor scenario across devices', () =>
     const C = device(server);
     C.fresh();
     await expect(C.auth.signInWithEmail({ email: 'owner@test.ph', password: 'pass1234' })).resolves.toBeTruthy();
-    await expect(C.auth.signInWithEmail({ email: 'owner@test.ph', password: 'wrong' })).rejects.toThrow(/Incorrect password/);
+    await expect(C.auth.signInWithEmail({ email: 'owner@test.ph', password: 'wrong' })).rejects.toThrow(/Incorrect email or password/);
+
+    // 5 wrong passwords on phone C lock the account everywhere — laptop B can't sign in either,
+    // not even with the right password, until the lock ends or an admin unlocks it.
+    for (let i = 0; i < 3; i++) {
+      await expect(C.auth.signInWithEmail({ email: 'owner@test.ph', password: 'wrong' })).rejects.toThrow(/Incorrect email or password/);
+    }
+    await expect(C.auth.signInWithEmail({ email: 'owner@test.ph', password: 'wrong' })).rejects.toThrow(/locked/);
+    await expect(B.auth.signInWithEmail({ email: 'owner@test.ph', password: 'pass1234' })).rejects.toThrow(/locked/);
+    await B.auth.unlockUser(owner.user.id);
+    await expect(B.auth.signInWithEmail({ email: 'owner@test.ph', password: 'pass1234' })).resolves.toBeTruthy();
     db = await C.init.getDatabase();
     const visible = await db.getAllAsync<{ name: string }>(
       "SELECT name FROM businesses WHERE verification_status = 'approved' AND is_active = 1 AND name = 'Instructor Test Resort'");

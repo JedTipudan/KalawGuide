@@ -3,6 +3,7 @@ import { User, AuthSession, SignInCredentials, RegisterCredentials } from '../..
 import { generateId, now } from '../../utils/helpers';
 import { storage } from '../../utils/storage';
 import { hashPassword, isLegacyHash, verifyPassword } from './passwords';
+import { AccountLockedError, AttemptState, activeLock, registerFailure, wrongPasswordMessage } from './loginLimiter';
 
 const SESSION_KEY = 'kalawguide_session';
 
@@ -51,23 +52,35 @@ export async function signInWithEmail(
     id: string; email: string; display_name: string;
     avatar_url: string | null; role: string; provider: string;
     status: string; created_at: string; updated_at: string; password_hash: string | null;
+    failed_login_count: number | null; locked_until: string | null;
   }>(
     'SELECT * FROM users WHERE email = ?',
     [credentials.email.toLowerCase()]
   );
 
-  if (!row) throw new Error('No account found with this email address.');
+  const email = credentials.email.toLowerCase();
+  // Unknown emails are limited on this device too, and get the same answer as a wrong password,
+  // so the form can't be used to find out which emails have accounts.
+  if (!row) return failUnknownEmail(email);
   if (row.status === 'blocked') throw new Error('This account has been restricted by an administrator. Please contact support.');
+
+  const attempts: AttemptState = { failedCount: row.failed_login_count ?? 0, lockedUntil: row.locked_until ?? null };
+  const lock = activeLock(attempts);
+  if (lock) throw new AccountLockedError(lock);
 
   // Accounts made before passwords moved into the database kept their hash on the device.
   const storedHash = row.password_hash ?? await storage.getItem(`pwd_${row.id}`);
-  if (!storedHash) {
-    throw new Error(row.provider === 'google'
-      ? 'This account uses Google. Tap "Continue with Google" instead.'
-      : 'Invalid credentials. Please try again.');
+  if (!storedHash && row.provider === 'google') {
+    throw new Error('This account uses Google. Tap "Continue with Google" instead.');
   }
-  if (!(await verifyPassword(credentials.password, storedHash))) {
-    throw new Error('Incorrect password. Please try again.');
+  if (!storedHash || !(await verifyPassword(credentials.password, storedHash))) {
+    const next = registerFailure(attempts);
+    await db.runAsync('UPDATE users SET failed_login_count = ?, locked_until = ? WHERE id = ?', [next.failedCount, next.lockedUntil, row.id]);
+    if (next.locked) throw new AccountLockedError(next.lockedUntil!, Date.now(), true);
+    throw new Error(wrongPasswordMessage(next.attemptsLeft));
+  }
+  if (attempts.failedCount > 0 || attempts.lockedUntil) {
+    await db.runAsync('UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?', [row.id]);
   }
   // Upgrade old or device-only hashes to the salted format, stored with the user.
   if (!row.password_hash || isLegacyHash(row.password_hash)) {
@@ -144,6 +157,26 @@ export async function signInWithGoogle(googleUser: {
 
   const session = await createSession(user);
   return { session, isNewUser: true };
+}
+
+const unknownEmailKey = (email: string) => `login_guard_${email.replace(/[^a-z0-9._-]/gi, '_')}`;
+
+async function failUnknownEmail(email: string): Promise<never> {
+  const key = unknownEmailKey(email);
+  let attempts: AttemptState = { failedCount: 0, lockedUntil: null };
+  try { attempts = { ...attempts, ...JSON.parse((await storage.getItem(key)) ?? '{}') }; } catch { /* corrupt: start over */ }
+  const lock = activeLock(attempts);
+  if (lock) throw new AccountLockedError(lock);
+  const next = registerFailure(attempts);
+  await storage.setItem(key, JSON.stringify({ failedCount: next.failedCount, lockedUntil: next.lockedUntil }));
+  if (next.locked) throw new AccountLockedError(next.lockedUntil!, Date.now(), true);
+  throw new Error(wrongPasswordMessage(next.attemptsLeft));
+}
+
+/** Admin: clear a lock early (e.g. the owner called support). */
+export async function unlockUser(userId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('UPDATE users SET failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [now(), userId]);
 }
 
 async function createSession(user: User): Promise<AuthSession> {

@@ -13,6 +13,8 @@ import { KalawAssistanceFAB } from '../../../components/assistant/KalawAssistanc
 import { getDatabase } from '../../../database/migrations/init';
 import { Typography, Spacing, Radius } from '../../../constants/tokens';
 import { Icon } from '../../../components/common/Icon';
+import { FadeIn } from '../../../components/motion/FadeIn';
+import { staggerDelay } from '../../../components/motion/motion';
 
 interface BusinessRow {
   id: string;
@@ -159,10 +161,10 @@ export default function BusinessesScreen() {
         </View>
       ) : columns > 1 ? (
         <ScrollView contentContainerStyle={[styles.list, styles.grid]} showsVerticalScrollIndicator={false}>
-          {businesses.map(item => (
-            <View key={item.id} style={{ width: `${100 / columns}%` as any, padding: Spacing.sm }}>
+          {businesses.map((item, i) => (
+            <FadeIn key={item.id} delay={staggerDelay(i)} style={{ width: `${100 / columns}%` as any, padding: Spacing.sm }}>
               {renderCard(item)}
-            </View>
+            </FadeIn>
           ))}
         </ScrollView>
       ) : (
@@ -171,7 +173,7 @@ export default function BusinessesScreen() {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => renderCard(item)}
+          renderItem={({ item, index }) => <FadeIn delay={staggerDelay(index)}>{renderCard(item)}</FadeIn>}
         />
       )}
       {Platform.OS !== 'web' && <KalawAssistanceFAB />}

@@ -9,9 +9,14 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { getDatabase } from '../../../database/migrations/init';
 import { logActivity } from '../../../services/admin/activityLog';
 import { now } from '../../../utils/helpers';
+import { unlockUser } from '../../../services/auth/authService';
+import { activeLock } from '../../../services/auth/loginLimiter';
 import { Typography, Spacing, Radius, Shadows } from '../../../constants/tokens';
 
-interface UserRow { id: string; email: string; display_name: string; role: string; provider: string; status: string; created_at: string; }
+interface UserRow {
+  id: string; email: string; display_name: string; role: string; provider: string; status: string; created_at: string;
+  failed_login_count: number | null; locked_until: string | null;
+}
 
 const ROLE_COLORS: Record<string, string> = {
   tourist: '#0E7490',
@@ -29,7 +34,7 @@ export default function AdminUsersScreen() {
 
   const load = useCallback(async () => {
     const db = await getDatabase();
-    let query = 'SELECT id, email, display_name, role, provider, created_at FROM users';
+    let query = 'SELECT id, email, display_name, role, provider, status, created_at, failed_login_count, locked_until FROM users';
     const params: string[] = [];
     if (search.trim()) {
       query += ' WHERE (display_name LIKE ? OR email LIKE ?)';
@@ -83,6 +88,20 @@ export default function AdminUsersScreen() {
     );
   }
 
+  function unlock(u: UserRow) {
+    Alert.alert('Unlock account', `Unlock ${u.display_name}? They can try to sign in again right away.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Unlock',
+        onPress: async () => {
+          await unlockUser(u.id);
+          await logActivity({ userId: currentUser?.id ?? null, action: 'account_unlocked', entityType: 'user', entityId: u.id, entityName: u.display_name });
+          await load();
+        },
+      },
+    ]);
+  }
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
@@ -114,6 +133,7 @@ export default function AdminUsersScreen() {
         renderItem={({ item }) => {
           const roleColor = ROLE_COLORS[item.role] ?? colors.muted;
           const blocked = item.status === 'blocked';
+          const locked = !!activeLock({ failedCount: item.failed_login_count ?? 0, lockedUntil: item.locked_until });
           const isSelf = item.id === currentUser?.id;
           return (
             <View style={[styles.card, { backgroundColor: blocked ? colors.danger + '08' : colors.surface, ...shadow }]}>
@@ -133,6 +153,16 @@ export default function AdminUsersScreen() {
                     <View style={[styles.roleBadge, { backgroundColor: colors.danger + '20' }]}>
                       <Text style={[styles.roleText, { color: colors.danger }]}>🚫 Blocked</Text>
                     </View>
+                  )}
+                  {locked && !isSelf && (
+                    <TouchableOpacity
+                      onPress={() => unlock(item)}
+                      style={[styles.roleBadge, { backgroundColor: colors.warning + '20' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Locked. Unlock ${item.display_name}`}
+                    >
+                      <Text style={[styles.roleText, { color: colors.warning }]}>🔒 Locked · Unlock</Text>
+                    </TouchableOpacity>
                   )}
                   <Text style={[styles.provider, { color: colors.muted }]}>
                     {item.provider === 'google' ? '🔵' : '📧'}

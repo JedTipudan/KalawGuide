@@ -10,7 +10,10 @@
  *
  * The AI cannot "talk its way" to a good verdict: any red flag from our own records wins, and the
  * result is advice for the admin, never an automatic approval.
+ * factChecks.ts adds checks done in code on what the AI read (dates, TIN format, names).
  */
+
+import { factChecks, type DocFacts } from './factChecks';
 
 export type DocVerdict = 'legit' | 'review' | 'suspicious' | 'duplicate';
 
@@ -68,7 +71,7 @@ export function isExpired(date: string | null, today = new Date()): boolean {
   return t < startOfToday;
 }
 
-export function decide(ai: AiFindings | null, local: LocalSignals, today = new Date()): Decision {
+export function decide(ai: AiFindings | null, local: LocalSignals, today = new Date(), facts?: DocFacts): Decision {
   const flags: Flag[] = [];
   const high = (text: string) => flags.push({ level: 'high', text });
   const medium = (text: string) => flags.push({ level: 'medium', text });
@@ -102,6 +105,7 @@ export function decide(ai: AiFindings | null, local: LocalSignals, today = new D
     if (ai.isScreenshotOrPhotocopy) medium('It looks like a screenshot, photocopy or photo of a screen, not the original.');
     if (!ai.legible) medium('Important parts of the document are not readable.');
     if (ai.authenticityScore >= 40 && ai.authenticityScore < 70) medium('The AI is not confident this document is genuine.');
+    if (facts) flags.push(...factChecks(ai, facts, today));
   } else {
     flags.push({ level: 'info', text: 'AI reading was not available, so only KalawGuide\'s duplicate checks ran.' });
   }

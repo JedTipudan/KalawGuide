@@ -9,7 +9,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -29,6 +28,10 @@ import { Icon } from '../common/Icon';
 import { ActionCard, BudgetBreakdownCard, DestinationCard } from './AssistantCards';
 import { Typography, Spacing, Radius } from '../../constants/tokens';
 import { Kiko, KikoAvatar } from '../brand/Kiko';
+import { FadeIn } from '../motion/FadeIn';
+import { PressableScale } from '../motion/PressableScale';
+import { TypingDots } from '../motion/TypingDots';
+import { staggerDelay } from '../motion/motion';
 
 const SUGGESTIONS: AssistantSuggestion[] = [
   { id: '8', label: '📝 Create my budget', query: 'Create a budget for Dahican Beach, 2 people, 3 days, food ₱300' },
@@ -197,14 +200,17 @@ export function KalawAssistanceFAB() {
   return (
     <>
       {/* Floating Action Button */}
-      <TouchableOpacity
-        style={[styles.fab, { backgroundColor: fabColor, borderColor: fabColor }]}
-        onPress={() => setIsOpen(true)}
-        accessibilityLabel={`Open ${ASSISTANT_NAME} — chat with Kiko`}
-        accessibilityRole="button"
-      >
-        <KikoAvatar size={52} />
-      </TouchableOpacity>
+      <FadeIn delay={300} scale from="none" style={styles.fabWrap}>
+        <PressableScale
+          style={[styles.fab, { backgroundColor: fabColor, borderColor: fabColor }]}
+          pressedScale={0.92}
+          onPress={() => setIsOpen(true)}
+          accessibilityLabel={`Open ${ASSISTANT_NAME} — chat with Kiko`}
+          accessibilityRole="button"
+        >
+          <KikoAvatar size={52} />
+        </PressableScale>
+      </FadeIn>
 
       {/* Chat Modal */}
       <Modal
@@ -279,7 +285,7 @@ export function KalawAssistanceFAB() {
                 keyboardShouldPersistTaps="handled"
                 ListEmptyComponent={
                   <View style={styles.emptyState}>
-                    <Kiko pose="presenting" height={150} />
+                    <FadeIn scale><Kiko pose="presenting" height={150} /></FadeIn>
                     <Text style={[styles.emptyTitle, { color: colors.text }]}>
                       {`Hello${user ? `, ${user.displayName.split(' ')[0]}` : ''}! I'm Kiko.`}
                     </Text>
@@ -287,16 +293,17 @@ export function KalawAssistanceFAB() {
                       Your Mati travel buddy. Ask me about the best places to visit, verified businesses, itineraries and travel budgets. Online I use cloud AI with the latest updates; offline I answer from the copy saved on your device.
                     </Text>
                     <View style={styles.suggestions}>
-                      {SUGGESTIONS.map(s => (
-                        <TouchableOpacity
-                          key={s.id}
-                          style={[styles.suggestion, { backgroundColor: colors.subtle, borderColor: colors.border }]}
-                          onPress={() => sendMessage(s.query)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Ask: ${s.query}`}
-                        >
-                          <Text style={[styles.suggestionText, { color: colors.text }]}>{s.label}</Text>
-                        </TouchableOpacity>
+                      {SUGGESTIONS.map((s, i) => (
+                        <FadeIn key={s.id} delay={staggerDelay(i, 120)}>
+                          <PressableScale
+                            style={[styles.suggestion, { backgroundColor: colors.subtle, borderColor: colors.border }]}
+                            onPress={() => sendMessage(s.query)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Ask: ${s.query}`}
+                          >
+                            <Text style={[styles.suggestionText, { color: colors.text }]}>{s.label}</Text>
+                          </PressableScale>
+                        </FadeIn>
                       ))}
                     </View>
                   </View>
@@ -305,7 +312,7 @@ export function KalawAssistanceFAB() {
                   const isUser = item.role === 'user';
                   const cards = item.metadata?.cards ?? [];
                   return (
-                    <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
+                    <FadeIn duration={220} style={[styles.messageRow, isUser && styles.messageRowUser]}>
                     {!isUser && <KikoAvatar size={30} style={styles.bubbleAvatar} />}
                     <View
                       style={[
@@ -338,19 +345,21 @@ export function KalawAssistanceFAB() {
                         </Text>
                       )}
                     </View>
-                    </View>
+                    </FadeIn>
                   );
                 }}
               />
 
               {isTyping && (
-                <View
-                  style={[styles.typingIndicator, { backgroundColor: colors.surface }]}
-                  accessibilityLiveRegion="polite"
-                >
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={[styles.typingText, { color: colors.muted }]}>Looking it up in KalawGuide…</Text>
-                </View>
+                <FadeIn duration={180}>
+                  <View
+                    style={[styles.typingIndicator, { backgroundColor: colors.surface }]}
+                    accessibilityLiveRegion="polite"
+                  >
+                    <TypingDots color={colors.primary} />
+                    <Text style={[styles.typingText, { color: colors.muted }]}>Kiko is looking it up in KalawGuide…</Text>
+                  </View>
+                </FadeIn>
               )}
 
               {/* Input */}
@@ -389,10 +398,8 @@ export function KalawAssistanceFAB() {
 }
 
 const styles = StyleSheet.create({
+  fabWrap: { position: 'absolute', bottom: 75, right: 20 },
   fab: {
-    position: 'absolute',
-    bottom: 75,
-    right: 20,
     width: 60,
     height: 60,
     borderRadius: 30,

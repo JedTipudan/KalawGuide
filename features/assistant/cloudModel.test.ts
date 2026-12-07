@@ -44,7 +44,7 @@ describe('factsFromSnapshot', () => {
 });
 
 describe('askCloud', () => {
-  const cfg = (fetchImpl: jest.Mock) => ({ apiKey: 'k', model: 'm', fetchImpl: fetchImpl as unknown as typeof fetch });
+  const cfg = (fetchImpl: jest.Mock) => ({ apiKey: 'k', model: 'm', fetchImpl: fetchImpl as unknown as typeof fetch, retryDelayMs: 0 });
   const args = { question: 'Where to swim?', draft: 'Try **Dahican Beach**.', facts: 'facts', history: [] };
 
   it('sends the key header, system rules and the draft, and returns the text', async () => {
@@ -60,9 +60,24 @@ describe('askCloud', () => {
     expect(JSON.stringify(body.input)).toContain('Try **Dahican Beach**.');
   });
 
+  it('retries once when Gemini is busy, then answers', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ steps: [{ type: 'model_output', content: [{ text: 'Try Dahican!' }] }] }) });
+    await expect(askCloud(args, cfg(fetchImpl))).resolves.toBe('Try Dahican!');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a bad request', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({}) });
+    await expect(askCloud(args, cfg(fetchImpl))).rejects.toThrow('400');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('throws on HTTP errors so the local answer is kept', async () => {
     const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 429, json: async () => ({}) });
     await expect(askCloud(args, cfg(fetchImpl))).rejects.toThrow('429');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it('throws when not configured', async () => {

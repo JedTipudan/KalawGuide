@@ -81,6 +81,7 @@ Submits for verification       Manages destinations & contacts      Plans trips,
 - **AI Document Check (website admin):** checks each uploaded document and labels it **Duplicate**, **Possibly fake**, **Needs review** or **Looks original**, with the reasons.
   - KalawGuide's own records: is the same image or the same permit/registration number already on another business's document?
   - The AI's reading (Gemini, free key): is it the right kind of document, does the name match, has it expired, and are there signs of editing, or is it a screenshot or photocopy?
+  - Checks in code on what the AI read: dates in the future or out of order, a business permit from an earlier year, a BIR number that isn't a TIN, names the AI says match but don't, and the owner's ID name against the account and the permit.
   - The records always win over the AI, and without a key only the duplicate checks run. It advises the admin and never approves on its own.
 - **User management:** change roles, block or unblock accounts.
 - **Destinations and categories:** add, edit, feature, hide or show.
@@ -247,6 +248,14 @@ Always add packages with `npx expo install <package>` so the versions match the 
 | Email | Password |
 |---|---|
 | `admin@kalawguide.app` | `admin2024!` |
+
+### Sign-in security
+
+- **5 wrong passwords in a row lock the account for 5 minutes.** If the attempts keep failing after that, the next locks last 15 minutes, then 30 minutes. A correct password resets the count. This applies to tourists, business owners and admins.
+- The lock is stored with the account, so with the shared online database it applies on every phone and on the website.
+- The sign-in screen shows a countdown, and the button stays disabled until the lock ends. Wrong emails and wrong passwords get the same message.
+- Admins see **🔒 Locked** in User Management and can tap **Unlock**. Every lock and unlock is in the Activity Logs.
+- The app has no server, so this lock is enforced by the app. Someone who bypasses the app could still try passwords directly against the database.
 
 Tourist and business owner accounts are created from the sign-up screens. Each device or browser has its own database (see [Data and offline model](#data-and-offline-model)), so create test accounts on the device you'll demo on.
 
@@ -417,6 +426,8 @@ vercel.json                  Vercel build, headers and rewrites
 
 ## Design system
 
+**Motion** (`components/motion/`): one set of timing values for the whole app. Elements fade and rise as they appear, lists come in 40 ms apart, and buttons and cards shrink slightly with a spring when pressed. Only position, size and fade are animated, and everything turns off when the phone's Reduce Motion setting is on.
+
 Colors come straight from the Figma variables (Design System › Semantic color palette) and live in `constants/tokens.ts`.
 
 | Token | Light | Dark |
@@ -489,6 +500,11 @@ Colors come straight from the Figma variables (Design System › Semantic color 
 ## Changelog
 
 The latest changes are listed first. Full details, including what AI did, are in [`AI_DISCLOSURE_LOG.md`](AI_DISCLOSURE_LOG.md).
+
+- **Sign-in lockout for every role.** 5 wrong passwords lock the account for 5 minutes (repeat locks: 15, then 30 minutes). The sign-in screen shows a countdown, and admins can unlock an account early. See [Sign-in security](#sign-in-security).
+- **Professional animations.** Buttons and cards spring when pressed, lists slide in one after another, the sign-in card shakes on a wrong password, and Kiko shows typing dots. Reduce Motion is respected.
+- **Smarter Kalaw Assistance.** It understands misspelled place names, follow-up questions ("how much is it there?"), and more Filipino and Bisaya words, and it retries the cloud AI once when it's busy.
+- **Stronger AI Document Check.** The code checks the AI's reading on its own: future or impossible dates, old business permits, BIR TIN format, names that don't match, and the owner's ID against the other documents.
 
 - **The phone app now works fully offline.** It keeps a synced copy of the data on the phone. Saving a budget, adding an expense, favorites, trips and other changes work with no internet, and they upload automatically when you're back online.
 - **Kalaw Assistance can do things for you.** "Create a budget for Dahican Beach, 2 people, 3 days" saves it to My Budgets. It can also add expenses, add favorites and create trips, online or offline. Two new suggestion chips show how.

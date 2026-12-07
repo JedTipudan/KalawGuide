@@ -3,13 +3,13 @@ import {
   View,
   Text,
   Image,
-  TouchableOpacity,
   StyleSheet,
   ViewStyle,
   ImageSourcePropType,
 } from 'react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Typography, Spacing, Radius, Shadows } from '../../constants/tokens';
+import { PressableScale } from '../motion/PressableScale';
 
 interface Props {
   title: string;
@@ -96,9 +96,16 @@ export function KalawCard({
 
   if (onPress) {
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={fill ? { flex: 1 } : undefined}>
+      <PressableScale
+        onPress={onPress}
+        pressedScale={0.98}
+        outerStyle={fill ? { flex: 1 } : undefined}
+        style={fill ? { flex: 1 } : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+      >
         {content}
-      </TouchableOpacity>
+      </PressableScale>
     );
   }
 

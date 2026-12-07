@@ -18,7 +18,7 @@ const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 const TIMEOUT_MS = 15000;
 const MAX_FACTS = 14000;
 
-export interface CloudConfig { apiKey: string; model: string; fetchImpl?: typeof fetch }
+export interface CloudConfig { apiKey: string; model: string; fetchImpl?: typeof fetch; retryDelayMs?: number }
 
 export function cloudConfigFromEnv(): CloudConfig | null {
   const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
@@ -91,23 +91,36 @@ export async function askCloud(
     },
   ];
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await (cfg.fetchImpl ?? fetch)(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
-      body: JSON.stringify({ model: cfg.model, system_instruction: SYSTEM, store: false, input }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-    const out = extractText(await res.json());
-    if (!out) throw new Error('empty Gemini reply');
-    return out;
-  } finally {
-    clearTimeout(timer);
+  const body = JSON.stringify({ model: cfg.model, system_instruction: SYSTEM, store: false, input });
+  // Busy or briefly unavailable (429/5xx): wait a moment and try once more before falling back
+  // to the local answer. Other errors (bad key, bad request) fail at once.
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const res = await (cfg.fetchImpl ?? fetch)(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
+        body,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        if (attempt < MAX_RETRIES && RETRYABLE.has(res.status)) { await wait(cfg.retryDelayMs ?? RETRY_DELAY_MS); continue; }
+        throw new Error(`Gemini HTTP ${res.status}`);
+      }
+      const out = extractText(await res.json());
+      if (!out) throw new Error('empty Gemini reply');
+      return out;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
+
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRIES = 1;
+const RETRY_DELAY_MS = 700;
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // ─── Output guardrail: the cloud reply must stay inside KalawGuide ───────────
 //

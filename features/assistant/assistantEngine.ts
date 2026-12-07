@@ -3,6 +3,7 @@ import { formatCurrency } from '../../utils/helpers';
 import { calculateTripBudget, unitToPricingModel } from '../../services/budget/budgetService';
 import { checkInput, validateOutput } from './guard';
 import { classifyIntent } from './intent';
+import { understandQuery } from './understand';
 import { REFUSAL } from './identity';
 import { BudgetRequest, matchDestination, parseBudgetRequest } from './budgetParser';
 import { getLocalModel } from './localModel';
@@ -64,7 +65,11 @@ export async function getAssistantReply(
   let ctx: Context;
   try {
     const [destinations, businesses] = await Promise.all([getDestinations(), getApprovedBusinesses()]);
-    ctx = { query, lower: query.toLowerCase(), user, destinations, businesses };
+    // Fix misspelled place names and tie follow-ups ("how much is it there?") to the last place
+    // talked about. Lookups use this text; the guard above and the cloud model see the user's own words.
+    const names = [...destinations.map(d => d.name), ...businesses.map(b => b.name)];
+    const understood = understandQuery(query, names, opts.history ?? []);
+    ctx = { query: understood, lower: understood.toLowerCase(), user, destinations, businesses };
   } catch {
     return {
       content: "I couldn't open KalawGuide's offline data on this device. Please restart the app and try again.",
@@ -75,7 +80,7 @@ export async function getAssistantReply(
   // Actions: "create me a budget…", "add ₱150 lunch to my expenses", "add Dahican to favorites",
   // "make a 2-day trip to…". Saved directly (same result online and offline); no cloud rewording,
   // so the confirmation always matches what was saved.
-  const action = detectAction(query);
+  const action = detectAction(ctx.query);
   if (action) {
     const answer = await runAction(action, ctx);
     return {
@@ -88,7 +93,7 @@ export async function getAssistantReply(
   }
 
   // Layer 2: intent classification — unrelated topics are refused here.
-  const intent = classifyIntent(query, {
+  const intent = classifyIntent(ctx.query, {
     destinations: ctx.destinations.map(d => d.name),
     businesses: ctx.businesses.map(b => b.name),
   });
@@ -96,7 +101,7 @@ export async function getAssistantReply(
 
   // Layer 3: retrieval + templates (permission checks live in each handler).
   // "What is cheapest?" gets its own answer, unless it's a budget for one named place (handled by travel_budget).
-  const namedPlace = matchDestination(query, ctx.destinations.map(d => d.name));
+  const namedPlace = matchDestination(ctx.query, ctx.destinations.map(d => d.name));
   const cheapestAsk = CHEAPEST.test(ctx.lower) && CHEAPEST_INTENTS.has(intent) && !(intent === 'travel_budget' && namedPlace);
 
   let answer: Answer;

@@ -273,6 +273,13 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   if (!userCols.some(c => c.name === 'password_hash')) {
     await db.execAsync('ALTER TABLE users ADD COLUMN password_hash TEXT;');
   }
+  // Sign-in lockout (services/auth/loginLimiter.ts): stored with the user so it applies on every device.
+  if (!userCols.some(c => c.name === 'failed_login_count')) {
+    await db.execAsync('ALTER TABLE users ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!userCols.some(c => c.name === 'locked_until')) {
+    await db.execAsync('ALTER TABLE users ADD COLUMN locked_until TEXT;');
+  }
 
   await db.execAsync('PRAGMA foreign_keys = ON;');
 }

@@ -1000,6 +1000,38 @@ AI tool: Claude Code (Anthropic). The user asked for AI on the admin side that h
 
 **Shipped:** committed to `main` as e3439ce and pushed (Vercel redeploys the website from it). No new APK: the check is only on the website admin, and the phone app doesn't use the new table.
 
+## Sign-In Lockout, Professional Animations, Smarter Assistant and Document Check (2026-12-07)
+
+AI tool: Claude Code (Anthropic). The user asked for: (1) a sign-in limit for admins, tourists and business owners (for example, 5 tries then a 5-minute block); (2) more professional animations, using an installed skill; (3) a better assistant; (4) a better business document check for spotting fake documents; then a push.
+
+**1. Sign-in lockout** (`services/auth/loginLimiter.ts`, new)
+- 5 wrong passwords in a row lock the account for **5 minutes**. If the attempts keep failing after a lock ends, each further lock is longer: 15 minutes, then 30 minutes (the cap). A correct password resets the count. It applies to every role.
+- The count and lock time are new columns on `users` (`failed_login_count`, `locked_until`, added in `database/migrations/init.ts`). With the shared online database, a lock made on a phone also applies on the website and on other phones.
+- Unknown emails get the same "Incorrect email or password" answer and are limited on that device too, so the form can't be used to find out which emails have accounts.
+- Sign-in screens (`app/(auth)/sign-in.tsx`, `app/(web)/sign-in.tsx`): a "🔒 Account temporarily locked" banner with a live countdown. The button reads "Try again in 4:12" and stays disabled until the lock ends (`services/auth/useLockout.ts`, new). A warning appears when 2 or fewer attempts are left.
+- Admin: locked accounts show a **🔒 Locked** badge with an **Unlock** button in User Management (website and phone). Activity logs record `account_locked`, `sign_in_locked` and `account_unlocked`. The phone's user list now also loads `status`, so blocked users show as blocked there too.
+- Limitation: the app talks to the database directly (there is no server), so this lock is enforced by the app, not by a server. Someone who bypasses the app could still try passwords directly against the database.
+
+**2. Animations** (`components/motion/`, new)
+- The `ui-ux-pro-max` skill's motion rules were applied: a spring press scale (0.97), a 40 ms stagger for lists, enter animations that slow down as they arrive, exits that are faster than entrances, only transform and opacity animated, and **Reduce Motion respected** (one shared listener).
+- `FadeIn` (fade and rise into place), `PressableScale` (press feedback), `useShake` (a shake on a rejected sign-in), `TypingDots` ("Kiko is looking it up…").
+- Used in: every `KalawButton` and tappable `KalawCard`; the tourist Home (greeting, hero, destination cards), Explore and Local Businesses lists (staggered); the assistant (button, welcome, suggestion chips, each message, typing dots); the sign-in screens.
+- React Native's `Animated` API with the native driver was used instead of adding Reanimated, so no new APK build is needed for this part.
+
+**3. Kalaw Assistance** (`features/assistant/understand.ts`, new)
+- **Typo-tolerant names:** "dahikan", "sleeping dinosour", "Hamiguittan" are matched to the names KalawGuide uses.
+- **Follow-up questions:** "how much is the entrance fee there?", "what about food?" and the Bisaya "pila ang bayad didto?" are tied to the last place the chat talked about.
+- **More Filipino and Bisaya words** in the intent check (`intent.ts`): pila, magkano, gasto, asa, saan, nindot, kaon, kain, matulog, sakay, pamasahe, tabang, pulis, ospital and others.
+- **Cloud retry:** if Gemini is busy (429/5xx), it waits and tries once more before falling back to the local answer (`cloudModel.ts`).
+
+**4. AI Document Check** (`features/docCheck/factChecks.ts`, new)
+- Checks done in code on what the AI read, instead of trusting the AI's opinion alone: an issue date in the future, or an expiry date before the issue date, is marked **Possibly fake**. A business permit from an earlier year with no expiry asks for this year's permit (permits are renewed every January). A BIR 2303 number that doesn't look like a TIN is flagged.
+- **Our own name check:** if the AI says the names match but none of the names it read share a word with the business or owner name, the document goes to "Needs review".
+- **Owner's ID check:** the name on the ID is compared with the account owner and with the names read on the business's other documents.
+- The Gemini prompt now includes Philippine document details (BPLO permits, DTI, BIR 2303 TIN format) and asks for names exactly as printed. A busy Gemini (429/5xx) is retried once.
+
+**Checks:** new tests: `services/auth/loginLimiter.test.ts`, a lock made on one device blocking another device and an admin unlock (`database/remote/tursoDatabase.test.ts`), `features/assistant/understand.test.ts` (typos, follow-ups, 7 Filipino/Bisaya questions), cloud retry tests, `features/docCheck/factChecks.test.ts`. `npx jest`: 228/228 passed. `npx tsc --noEmit` passed. ESLint shows no errors in the new files. The remaining errors in edited screens (setState in an effect, an unescaped quote) were already there. `npx expo export --platform web` built successfully. **Not tried in a browser or on a phone** (running a local server was blocked in this session), and the document check was not tried against the live Gemini API.
+
 ---
 
 ## Last Updated
@@ -1046,3 +1078,4 @@ Fix: website Google sign-in uses a full-page redirect instead of a popup (2026-1
 Fix: Google reply lost on the website /sign-in rewrite (2026-11-25).
 Offline-first phone app (synced copy + outbox) and assistant actions (2026-11-25).
 AI Document Check for admin verification (2026-11-27).
+Sign-in lockout, animations, smarter assistant and document fact checks (2026-12-07).
