@@ -14,7 +14,6 @@ import { Typography, Spacing, Radius } from '../../constants/tokens';
 import { ExpenseCategory } from '../../types';
 
 const CATEGORIES: { value: ExpenseCategory; label: string; icon: string }[] = [
-  { value: 'transportation', label: 'Transportation', icon: '🚌' },
   { value: 'accommodation', label: 'Accommodation', icon: '🏨' },
   { value: 'food', label: 'Food', icon: '🍽' },
   { value: 'activities', label: 'Activities', icon: '🏄' },
@@ -76,7 +75,7 @@ export default function AddExpenseScreen() {
           <View style={styles.form}>
             <KalawInput
               label="Expense Name *"
-              placeholder="e.g. Tricycle to Dahican Beach"
+              placeholder="e.g. Lunch at the Baywalk"
               value={name}
               onChangeText={setName}
               error={errors.name}

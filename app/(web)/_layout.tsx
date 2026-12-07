@@ -23,6 +23,7 @@ export default function WebGroupLayout() {
       <Stack.Screen name="add-expense" options={hidden} />
       <Stack.Screen name="my-budgets" options={hidden} />
       <Stack.Screen name="emergency" options={hidden} />
+      <Stack.Screen name="fare-guide" options={hidden} />
       <Stack.Screen name="map" options={hidden} />
       <Stack.Screen name="profile" options={hidden} />
       <Stack.Screen name="settings" options={hidden} />

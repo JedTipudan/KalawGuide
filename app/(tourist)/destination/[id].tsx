@@ -13,6 +13,7 @@ import { generateId, now } from '../../../utils/helpers';
 import { Typography } from '../../../constants/tokens';
 import { LiveMap } from '../../../components/map/LiveMap';
 import { useLiveLocation, distanceKm, formatDistance, directionsUrl } from '../../../features/map/useLiveLocation';
+import { DEFAULT_FUEL_PRICE, ORDINANCE, faresForPlace, fuelColumn, originName } from '../../../features/fares/fareMatrix';
 
 interface DestinationDetail {
   id: string; name: string; description: string; location: string;
@@ -165,10 +166,36 @@ export default function DestinationDetailScreen() {
             </View>
 
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Transportation information</Text>
-              <Text style={[styles.sectionBody, { color: colors.muted }]}>
-                Routes, fares, and schedules need verification. Plan transport directly with a local operator.
-              </Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>🛺 Official bao-bao & tricycle fare</Text>
+              {(() => {
+                const col = fuelColumn(DEFAULT_FUEL_PRICE);
+                const fares = faresForPlace(dest.name);
+                if (!fares.length || col === null) {
+                  return (
+                    <Text style={[styles.sectionBody, { color: colors.muted }]}>
+                      This place is not on Mati City&apos;s bao-bao and tricycle route list. Estimate the fare by distance in the Fair Fare Guide, and agree on it before you ride.
+                    </Text>
+                  );
+                }
+                return (
+                  <>
+                    {fares.map(f => (
+                      <Text key={f.origin + f.to} style={[styles.sectionBody, { color: colors.text }]}>
+                        From {originName(f.origin)}: <Text style={{ fontWeight: Typography.weight.bold, color: colors.primary }}>₱{f.fares[col]}</Text> per passenger
+                      </Text>
+                    ))}
+                    <Text style={[styles.sectionBody, { color: colors.muted }]}>
+                      {ORDINANCE}, at fuel ₱{DEFAULT_FUEL_PRICE}/L. Seniors, PWDs and students pay 20% less.
+                    </Text>
+                  </>
+                );
+              })()}
+              <TouchableOpacity
+                onPress={() => router.push({ pathname: '/(tourist)/fare-guide', params: { q: faresForPlace(dest.name).length ? dest.name.split(' ')[0] : '' } } as any)}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.sectionBody, { color: colors.primary, fontWeight: Typography.weight.bold }]}>Open the Fair Fare Guide →</Text>
+              </TouchableOpacity>
             </View>
           </View>
 

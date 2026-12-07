@@ -8,7 +8,6 @@ import { placeImage } from '../../utils/placeImages';
 import { Radius, Spacing, Typography } from '../../constants/tokens';
 
 const CATEGORY_LABEL: Record<TripCostCategory, string> = {
-  transportation: 'Transportation',
   accommodation: 'Accommodation',
   food: 'Food',
   entrance_fees: 'Entrance fees',

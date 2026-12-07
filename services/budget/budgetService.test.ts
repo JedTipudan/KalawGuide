@@ -23,7 +23,7 @@ describe('calculateTripBudget', () => {
     const r = calculateTripBudget({
       travelers: 4, days: 3, nights: 2, rooms: 2,
       items: [
-        item({ category: 'transportation', label: 'Van', amount: 3000, model: 'per_vehicle', capacity: 12 }),
+        item({ category: 'activities', label: 'Private boat', amount: 3000, model: 'per_vehicle', capacity: 12 }),
         item({ category: 'accommodation', label: 'Room', amount: 1500, model: 'per_room' }),
         item({ category: 'food', label: 'Food', amount: 300, model: 'per_day', perTraveler: true, verified: false }),
         item({ category: 'entrance_fees', label: 'Entrance', amount: 50, model: 'per_person' }),
@@ -33,8 +33,8 @@ describe('calculateTripBudget', () => {
     });
     // 3000 + 1500*2*2 + 300*3*4 + 50*4 + 1200 + 500 = 14,500; +10% = 15,950
     expect(r.subtotals).toEqual({
-      transportation: 3000, accommodation: 6000, food: 3600,
-      entrance_fees: 200, activities: 1200, additional: 500,
+      accommodation: 6000, food: 3600,
+      entrance_fees: 200, activities: 4200, additional: 500,
     });
     expect(r.contingency).toBe(1450);
     expect(r.groupTotal).toBe(15950);

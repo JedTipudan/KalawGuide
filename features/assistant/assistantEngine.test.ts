@@ -77,16 +77,28 @@ describe('answers from the database', () => {
     expect(r.content).toMatch(/not recorded/i);
   });
 
-  it('calculates a budget from real prices, per-vehicle fare charged once', async () => {
+  it('calculates a budget from real prices, without transportation', async () => {
     const r = await ask('How much should I prepare for Dahican Beach for 4 people, 2 days by van, 2 rooms, food ₱300 per day?');
     const b = budgetCard(r)!;
-    // entrance 50×4=200, room 1500×2 rooms×1 night=3000, van 3000×1 vehicle, food 300×2 days×4=2400 → 8600 +10% = 9460
-    expect(b.subtotals).toMatchObject({ entrance_fees: 200, accommodation: 3000, transportation: 3000, food: 2400 });
-    expect(b.groupTotal).toBe(9460);
-    expect(b.perPerson).toBe(2365);
-    expect(b.dailyPerPerson).toBe(1182.5);
+    // entrance 50×4=200, room 1500×2 rooms×1 night=3000, food 300×2 days×4=2400 → 5600 +10% = 6160
+    expect(b.subtotals).toEqual({ entrance_fees: 200, accommodation: 3000, food: 2400, activities: 0, additional: 0 });
+    expect(b.groupTotal).toBe(6160);
+    expect(b.perPerson).toBe(1540);
+    expect(b.dailyPerPerson).toBe(770);
     expect(r.meta.hasEstimates).toBe(true); // food amount is the user's estimate
-    expect(r.content).toContain('₱9,460.00');
+    expect(r.content).toContain('₱6,160.00');
+    expect(r.content).not.toContain('Mati Van Rides');
+    // Local rides point to the official fare instead (Poblacion → Dahican Beach, ₱50–69.99/L column).
+    expect(r.content).toContain('Official bao-bao / tricycle fare to Dahican Beach: from **₱21.00**');
+    expect(r.meta.cards?.some(c => c.type === 'action' && c.data.target.screen === 'fare-guide')).toBe(true);
+  });
+
+  it('answers bao-bao fares from the city fare matrix, not business prices', async () => {
+    const r = await ask('How much is the bao-bao from Poblacion to Dahican Beach?');
+    expect(r.content).toContain('Ordinance No. 527');
+    expect(r.content).toContain('Poblacion (city center) → Dahican Beach: **₱21.00**');
+    expect(r.content).toContain('₱16.80'); // 20% senior / PWD / student discount
+    expect(r.content).not.toContain('Mati Van Rides');
   });
 
   it('reports missing prices instead of inventing them', async () => {
@@ -197,7 +209,7 @@ describe('actions: the assistant saves things for the user', () => {
     expect(plan).toMatchObject({ title: 'Trip to Dahican Beach', destination_id: 'd1', travelers: 2, duration_days: 3 });
     const total = calculateBudget({
       travelers: Number(plan!.travelers), durationDays: Number(plan!.duration_days),
-      transportation: Number(plan!.transportation), accommodation: Number(plan!.accommodation),
+      accommodation: Number(plan!.accommodation),
       food: Number(plan!.food), activities: Number(plan!.activities), miscellaneous: Number(plan!.miscellaneous),
     }).total;
     expect(total).toBeCloseTo(est.groupTotal, 2);

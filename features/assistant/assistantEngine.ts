@@ -16,6 +16,9 @@ import {
   BusinessInfo, DestinationInfo, PriceInfo, getApprovedBusinesses, getDestinations,
   getEmergencyContacts, getFacilities, getPrices, lastSnapshotUsed, loadSnapshot, setOfflineHint, syncKnowledge,
 } from './knowledge';
+import {
+  DEFAULT_FUEL_PRICE, FUEL_COLUMNS, ORDINANCE, RouteFare, discounted, faresForPlace, fuelColumn, originName, routesMentionedIn,
+} from '../fares/fareMatrix';
 
 /**
  * Kalaw Assistance pipeline (works fully offline):
@@ -93,10 +96,13 @@ export async function getAssistantReply(
   }
 
   // Layer 2: intent classification — unrelated topics are refused here.
-  const intent = classifyIntent(ctx.query, {
+  const classified = classifyIntent(ctx.query, {
     destinations: ctx.destinations.map(d => d.name),
     businesses: ctx.businesses.map(b => b.name),
   });
+  // "How much is the bao-bao to Dahican Beach?" is a fare question, not a trip budget.
+  const intent: typeof classified = classified === 'travel_budget' && FARE_ASK.test(ctx.lower) && !BUDGET_ASK.test(ctx.lower)
+    ? 'transportation' : classified;
   if (intent === 'unrelated' || intent === 'malicious_or_override_attempt') return refuse(intent);
 
   // Layer 3: retrieval + templates (permission checks live in each handler).
@@ -178,6 +184,43 @@ async function businessesWithPrices(ctx: Context, categories: string[]) {
   return { list, prices };
 }
 
+// ─── Official bao-bao and tricycle fares (Fair Fare Guide) ────────────────────────────────
+
+const FARE_COL = fuelColumn(DEFAULT_FUEL_PRICE) ?? 1;
+const FARE_ASK = /\b(tricycles?|trikes?|bao[- ]?bao|motorela|habal\w*|fares?|plete|pliti|pamasahe)\b/;
+const BUDGET_ASK = /\b(budget|prepare|days?|nights?|people|persons?|travell?ers?|pax|friends|family)\b/;
+const fareGuideCard = (q = '') => openCard('Open the Fair Fare Guide', { screen: 'fare-guide', q });
+const fareLine = (f: RouteFare) =>
+  `• ${originName(f.origin)} → ${f.to}: **${formatCurrency(f.fares[FARE_COL])}** (senior/PWD/student ${formatCurrency(discounted(f.fares[FARE_COL]))})`;
+
+/** One line about local rides for a destination, used where transport used to be budgeted. */
+function rideNote(placeName?: string): string {
+  const fares = placeName ? faresForPlace(placeName) : [];
+  if (!fares.length) return '🛺 Local rides are not in this budget. See official bao-bao and tricycle fares in the **Fair Fare Guide** and agree on the fare before you ride.';
+  const low = Math.min(...fares.map(f => f.fares[FARE_COL]));
+  return `🛺 Local rides are not in this budget. Official bao-bao / tricycle fare to ${placeName}: from **${formatCurrency(low)}** per passenger (${ORDINANCE}).`;
+}
+
+/** Answers "how much is the bao-bao / tricycle to …?" from the city's fare matrix, never from guesses. */
+function officialFares(ctx: Context): Answer {
+  const dest = matchDestination(ctx.query, ctx.destinations.map(d => d.name));
+  let routes = routesMentionedIn(ctx.query);
+  if (!routes.length && dest) routes = faresForPlace(dest);
+  const head = `🛺 **Official bao-bao and tricycle fares in Mati City**\n${ORDINANCE} · per passenger · fuel column ${FUEL_COLUMNS[FARE_COL].label}`;
+  const tips = `\n\n**Avoid overcharging**\n• Ask "Pila ang plete?" before you ride.\n• The fare matrix (taripa) must be posted inside the bao-bao or tricycle.\n• Seniors, PWDs and students pay 20% less.\n• Hiring the whole bao-bao or tricycle (pakyaw) isn't on the matrix: agree on the total first.\n• Note the body number in case you need to report an overcharge.`;
+  if (routes.length) {
+    return {
+      content: `${head}\n\n${routes.slice(0, 6).map(fareLine).join('\n')}${tips}`,
+      cards: [fareGuideCard(dest ?? '')],
+    };
+  }
+  const where = dest ? `${dest} is not on the city's bao-bao and tricycle route list. ` : 'KalawGuide covers rides within Mati City. ';
+  return {
+    content: `${head}\n\n${where}Examples from Poblacion (city center):\n${routesMentionedIn('to dahican beach from poblacion').concat(routesMentionedIn('to dorsu from poblacion'), routesMentionedIn('to iris beach from poblacion')).map(fareLine).join('\n')}\n\nFor any other trip, the Fair Fare Guide estimates the fare by distance.${tips}`,
+    cards: [fareGuideCard()],
+  };
+}
+
 // ─── Actions (save for the user) ──────────────────────────────────────────────
 
 const ACTION_INTENT: Record<AssistantAction, AssistantIntent> = {
@@ -208,7 +251,7 @@ async function runAction(action: AssistantAction, ctx: Context): Promise<Answer>
           content: `✅ Saved to **My Budgets** as "Trip to ${dest.name}".
 
 ${estimate.content}`,
-          cards: [...(estimate.cards ?? []), openCard('Open this budget', { screen: 'budget-results', id })],
+          cards: [openCard('Open this budget', { screen: 'budget-results', id }), ...(estimate.cards ?? [])],
         };
       }
       case 'add_expense': {
@@ -286,20 +329,6 @@ async function budgetFor(dest: DestinationInfo, req: BudgetRequest, ctx: Context
       : { category: 'accommodation', label: 'Accommodation (no published room rate in KalawGuide)', amount: null, model: 'per_room', verified: false });
   }
 
-  const { prices: fares } = await businessesWithPrices(ctx, ['transport']);
-  const wanted = req.transport?.replace('_', '-');
-  const fare = (wanted ? fares.filter(f => `${f.title} ${f.unit}`.toLowerCase().includes(wanted.split('-')[0])) : fares)[0];
-  if (fare) {
-    const model = unitToPricingModel(fare.unit);
-    if (!model) assumptions.push(`"${fare.unit}" fare treated as one charge for the whole trip`);
-    items.push({
-      category: 'transportation', label: `${fare.title} — ${fare.businessName}`, amount: fare.amount,
-      model: model ?? 'per_trip', verified: fare.verified, source: `businesses:${fare.businessId}`,
-    });
-  } else {
-    items.push({ category: 'transportation', label: `Transportation${wanted ? ` (${wanted})` : ''} — no published fare in KalawGuide`, amount: null, model: 'per_trip', verified: false });
-  }
-
   items.push(req.foodPerPersonPerDay !== undefined
     ? { category: 'food', label: 'Food (your amount per person per day)', amount: req.foodPerPersonPerDay, model: 'per_day', perTraveler: true, verified: false }
     : { category: 'food', label: 'Food budget per person per day (tell me your amount)', amount: null, model: 'per_day', perTraveler: true, verified: false });
@@ -316,6 +345,7 @@ async function budgetFor(dest: DestinationInfo, req: BudgetRequest, ctx: Context
   content += `\n\n**Group total: ${formatCurrency(result.groupTotal)}**\nPer person: ${formatCurrency(result.perPerson)} · Per person per day: ${formatCurrency(result.dailyPerPerson)}`;
   if (missing.length) content += `\n\n⚠️ Not included (price not available, so I didn't guess):\n${missing.join('\n')}`;
   if (assumptions.length) content += `\n\nAssumed: ${assumptions.join('; ')}.`;
+  content += `\n\n${rideNote(dest.name)}`;
   if (req.budgetCap !== undefined) {
     content += result.groupTotal <= req.budgetCap
       ? `\n\n✅ Fits your ${formatCurrency(req.budgetCap)} budget, with ${formatCurrency(req.budgetCap - result.groupTotal)} left.`
@@ -323,7 +353,7 @@ async function budgetFor(dest: DestinationInfo, req: BudgetRequest, ctx: Context
   }
   content += `\n\n${ESTIMATE_NOTE}`;
 
-  return { content, sources, cards: [{ type: 'budget', data: result }, destCard(dest)], hasEstimates: result.hasEstimates };
+  return { content, sources, cards: [{ type: 'budget', data: result }, destCard(dest), fareGuideCard(dest.name)], hasEstimates: result.hasEstimates };
 }
 
 function affordable(req: BudgetRequest, ctx: Context): Answer {
@@ -350,7 +380,7 @@ function affordable(req: BudgetRequest, ctx: Context): Answer {
   } else if (/\bbudget\b/.test(ctx.lower)) {
     content += '\n\nTell me your budget amount (for example "₱3,000") and I\'ll check which ones fit.';
   }
-  content += '\n\nThis covers entrance fees only. Ask "How much should I prepare for <destination>?" to include transport, food and accommodation.';
+  content += '\n\nThis covers entrance fees only. Ask "How much should I prepare for <destination>?" to include food and accommodation.';
   return {
     content,
     sources: ctx.destinations.map(d => `destinations:${d.id}`),
@@ -372,26 +402,24 @@ type CheapKind = 'stay' | 'food' | 'transport' | 'activity' | 'place';
 const CHEAP_KINDS: [CheapKind, RegExp][] = [
   ['stay', /\b(stay|rooms?|hotels?|resorts?|accommodations?|lodg\w*|inns?|sleep|overnight|cabins?|matulog)\b/],
   ['food', /\b(food|eat|meals?|restaurants?|eatery|kain|lunch|dinner|breakfast|carinderia)\b/],
-  ['transport', /\b(transport\w*|fares?|rides?|vans?|bus(es)?|tricycles?|habal\w*|get (to|around)|commute)\b/],
+  ['transport', /\b(transport\w*|fares?|rides?|vans?|bus(es)?|tricycles?|bao[- ]?bao|habal\w*|get (to|around)|commute)\b/],
   ['activity', /\b(activit(y|ies)|tours?|island hopping|surf\w*|snorkel\w*|things to do)\b/],
   ['place', /\b(places?|destinations?|spots?|beach(es)?|visit|entrance|attractions?)\b/],
 ];
 
-const KIND_TITLE: Record<Exclude<CheapKind, 'place'>, string> = {
+const KIND_TITLE: Record<Exclude<CheapKind, 'place' | 'transport'>, string> = {
   stay: '🏨 Cheapest places to stay',
   food: '🍽 Cheapest meals',
-  transport: '🚌 Cheapest transport',
   activity: '🏄 Cheapest activities',
 };
 
 const cheapLine = (p: PriceInfo) =>
   `• **${p.businessName}** — ${p.title}: ${formatCurrency(p.amount)} ${p.unit} (${p.verified ? 'verified' : 'estimate'})`;
 
-function pricesByKind(all: PriceInfo[]): Record<Exclude<CheapKind, 'place'>, PriceInfo[]> {
+function pricesByKind(all: PriceInfo[]): Record<Exclude<CheapKind, 'place' | 'transport'>, PriceInfo[]> {
   return {
     stay: all.filter(p => p.businessCategory === 'accommodation' && unitToPricingModel(p.unit) === 'per_room'),
     food: all.filter(p => p.businessCategory === 'restaurant' && unitToPricingModel(p.unit) === 'per_person'),
-    transport: all.filter(p => p.businessCategory === 'transport'),
     activity: all.filter(p => p.category === 'activity_fee' || p.category === 'service'),
   };
 }
@@ -405,6 +433,8 @@ async function cheapest(ctx: Context): Promise<Answer> {
 
   // Only destinations asked about → entrance fees, with the budget-fit check.
   if (kinds.length === 1 && kinds[0] === 'place') return affordable(req, ctx);
+  // Rides follow the city's fixed fare matrix, so "cheapest transport" gets the official fares.
+  if (kinds.length === 1 && kinds[0] === 'transport') return officialFares(ctx);
 
   if (kinds.length) {
     const sections: string[] = [];
@@ -413,6 +443,10 @@ async function cheapest(ctx: Context): Promise<Answer> {
       if (k === 'place') {
         const cheapPlaces = [...ctx.destinations].filter(d => d.fee !== null).sort((a, b) => a.fee! - b.fee!).slice(0, 3);
         if (cheapPlaces.length) sections.push(`🗺 **Cheapest places to visit**\n${cheapPlaces.map(d => `• **${d.name}** — ${feeText(d)}`).join('\n')}`);
+        continue;
+      }
+      if (k === 'transport') {
+        sections.push(`🛺 **Bao-bao and tricycle rides**\nFixed by ${ORDINANCE}: from ${formatCurrency(Math.min(...routesMentionedIn('to dahican beach from poblacion').map(f => f.fares[FARE_COL])))} to Dahican Beach from the city center. Ask me "bao-bao fare to <place>".`);
         continue;
       }
       const list = by[k].slice(0, 3);
@@ -441,16 +475,6 @@ async function cheapest(ctx: Context): Promise<Answer> {
 
   const items: TripCostItem[] = [];
   const picks: string[] = [];
-  const toMati = by.transport.find(p => /davao/i.test(p.title) && unitToPricingModel(p.unit) === 'per_person');
-  if (toMati) {
-    items.push({ category: 'transportation', label: `${toMati.title} (round trip) — ${toMati.businessName}`, amount: toMati.amount * 2, model: 'per_person', verified: toMati.verified, source: `businesses:${toMati.businessId}` });
-    picks.push(`🚌 Getting there: **${toMati.title}**, ${formatCurrency(toMati.amount)} each way (${toMati.businessName})`);
-  }
-  const local = by.transport.find(p => p !== toMati && unitToPricingModel(p.unit) === 'per_person');
-  if (local) {
-    items.push({ category: 'transportation', label: `${local.title} (round trip) — ${local.businessName}`, amount: local.amount * 2, model: 'per_person', verified: local.verified, source: `businesses:${local.businessId}` });
-    picks.push(`🛵 Getting around: **${local.title}**, ${formatCurrency(local.amount)} each way`);
-  }
   const room = nights > 0 ? by.stay[0] : undefined;
   if (room) {
     items.push({ category: 'accommodation', label: `${room.title} — ${room.businessName}`, amount: room.amount, model: 'per_room', verified: room.verified, source: `businesses:${room.businessId}` });
@@ -482,12 +506,13 @@ async function cheapest(ctx: Context): Promise<Answer> {
       : `\n\n❌ ${formatCurrency(result.groupTotal - req.budgetCap)} over your ${formatCurrency(req.budgetCap)} budget. Try fewer nights or a day trip.`;
   }
   if (assumptions.length) content += `\n\nAssumed: ${assumptions.join(', ')}. Tell me your group size and days to adjust.`;
+  content += `\n\n${rideNote()}`;
   content += `\n\nWant to compare? Ask "cheapest place to stay", "cheapest food" or "cheapest activities".\n\n${ESTIMATE_NOTE}`;
 
   return {
     content,
     sources: items.map(i => i.source!).filter(Boolean),
-    cards: [{ type: 'budget', data: result }, ...spots.slice(0, 2).map(destCard)],
+    cards: [{ type: 'budget', data: result }, ...spots.slice(0, 2).map(destCard), fareGuideCard()],
     hasEstimates: result.hasEstimates,
   };
 }
@@ -645,16 +670,7 @@ const HANDLERS: Record<Exclude<AssistantIntent, 'unrelated' | 'malicious_or_over
   },
 
   async transportation(ctx) {
-    const { list, prices } = await businessesWithPrices(ctx, ['transport']);
-    if (list.length === 0) {
-      return { content: `${NO_DATA('any verified transport operators or fares')}\n\nTip: agree on the fare before riding a tricycle or habal-habal.` };
-    }
-    const fareLines = prices.slice(0, 8).map(p => `• ${p.businessName} — ${priceText(p)}`);
-    return {
-      content: `🚌 **Transportation in KalawGuide**\n\n${list.slice(0, 6).map(b => `• **${b.name}** — ${b.address}${b.contact ? ` · ${b.contact}` : ''}`).join('\n')}${fareLines.length ? `\n\n**Published fares**\n${fareLines.join('\n')}` : '\n\nNo published fares yet.'}\n\nVehicle fares are per vehicle, not per person.`,
-      sources: list.map(b => `businesses:${b.id}`),
-      hasEstimates: prices.some(p => !p.verified),
-    };
+    return officialFares(ctx);
   },
 
   async food_recommendation(ctx) {
@@ -746,7 +762,7 @@ const HANDLERS: Record<Exclude<AssistantIntent, 'unrelated' | 'malicious_or_over
     const name = ctx.user ? ` ${ctx.user.displayName.split(' ')[0]}` : '';
     return {
       content: `Hi${name}! I'm Kalaw Assistance, the official KalawGuide tourism assistant. I work offline using KalawGuide's own data.\n\nI can help with:\n• Top places to visit (e.g. "What are the best places to visit in Mati?")
-• Destinations, entrance fees and details\n• Verified accommodations, food, transport and activities\n• Trip budgets (e.g. "How much for Dahican Beach for 4 people, 3 days?")\n• Itineraries (e.g. "Plan a 3-day trip for 4 people")\n• Contacting verified local businesses and emergency contacts\n\nI can also do it for you (online or offline):\n• "Create a budget for Dahican Beach, 2 people, 3 days, food ₱300" → saved to My Budgets\n• "Add ₱150 lunch to my expenses"\n• "Add Dahican Beach to my favorites"\n• "Create a 2-day trip to Dahican Beach" → saved to My Trips\n\nIn the app: see places and where you are on the 🗺 **Live map**, save places with ♥ **Favorites**, plan trips in **Trips**, and track spending in **Budget** and **Expenses**.`,
+• Destinations, entrance fees and details\n• Verified accommodations, food and activities\n• Trip budgets (e.g. "How much for Dahican Beach for 4 people, 3 days?")\n• Official bao-bao and tricycle fares (e.g. "How much is the bao-bao to Dahican Beach?")\n• Itineraries (e.g. "Plan a 3-day trip for 4 people")\n• Contacting verified local businesses and emergency contacts\n\nI can also do it for you (online or offline):\n• "Create a budget for Dahican Beach, 2 people, 3 days, food ₱300" → saved to My Budgets\n• "Add ₱150 lunch to my expenses"\n• "Add Dahican Beach to my favorites"\n• "Create a 2-day trip to Dahican Beach" → saved to My Trips\n\nIn the app: see places and where you are on the 🗺 **Live map**, save places with ♥ **Favorites**, plan trips in **Trips**, check fair bao-bao and tricycle fares in the 🛺 **Fair Fare Guide**, and track spending in **Budget** and **Expenses**.`,
     };
   },
 };

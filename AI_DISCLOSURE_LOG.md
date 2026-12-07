@@ -1072,6 +1072,39 @@ AI tool: Claude Code (Anthropic). The user compared Cape San Agustin on Google M
 - **Checks:** map tests updated (18/18 passed), `npx tsc --noEmit` passed. Not checked in a browser.
 - **Shipped:** pushed to `main` as df59463 (Vercel redeploys the website from it).
 
+## Fair Fare Guide Replaces Transportation Expenses (2026-12-07)
+
+AI tool: Claude Code (Anthropic). The team removed transportation expenses from the project objectives and asked for them to be removed from the app. They still want to protect tourists in Mati City from being overcharged on bao-bao and tricycle rides. They provided two photos: Mati City Ordinance No. 527, s. 2022 (City Proper Fare Rate Matrix / taripa) and a per-km fare tier table. They asked the AI to decide how to build it.
+
+**Decision:** an offline **Fair Fare Guide** that shows the legal fare before the tourist rides, in the places they plan trips: Home, Profile, the website nav, each destination page and Kalaw Assistance.
+
+**Removed: transportation expense**
+- `types/index.ts`: `transportation` removed from `BudgetPlan`, `BudgetSummary`, `ExpenseCategory` and `TripCostCategory`.
+- Budget planner, budget results, My Budgets, landing-page example (total now ₱10,000), quick-fill presets (`services/budget/budgetPresets.ts`) and `calculateBudget`/`calculateTripBudget`.
+- Expense tracker and Add Expense: the Transportation category is gone; the example budget is now ₱10,000.
+- Kalaw Assistance: trip estimates and the "cheapest trip" no longer add fares; saved budgets write no transportation; "I spent 200 on fare" is filed under Other; the budget parser no longer reads a transport type.
+- The `budget_plans.transportation` database column is kept with its default 0 so existing installs and the shared online database need no migration. Older saved budgets no longer count it in their total.
+
+**Added: Fair Fare Guide**
+- `features/fares/fareMatrix.ts` (new): the ordinance's 33 routes from Madang Market/Terminal, Poblacion and Badas, transcribed from the photo, with 4 fuel-price columns (₱40–99.99/L). Also the 8 per-km tiers (₱50–200/L, base fare for the first 3 km plus a rate per added km), the 20% discount, the ₱500 posting fine, and helpers to match places and chat questions to routes.
+- `app/(tourist)/fare-guide.tsx` and `app/(web)/fare-guide.tsx` (new): fuel price (starts at `DEFAULT_FUEL_PRICE` = ₱65/L), From chips, destination search, fares with the discounted price, a large show-the-driver card, a distance estimate, overcharging tips and the source.
+- Destination pages show the official fare to that place (e.g. Dahican Beach), or say it isn't on the route list, with a link to the guide.
+- Kalaw Assistance answers fare questions ("How much is the bao-bao from Poblacion to Dahican Beach?") from the matrix, even when they start with "how much". "Cheapest transport" gets the same answer. Replies include an *Open the Fair Fare Guide* button.
+- `database/seeds/demoContent.ts`: the demo "Mati Tricycle & Habal-habal Rides" listing (₱150 to Dahican, made up) disagreed with the official fare. It was removed from the seed and is deleted from existing installs. The Davao–Mati van listing stays as a business listing.
+
+**Assumptions to confirm:**
+- The source of the per-km tier table (which ordinance, and whether it is for tricycles) was not shown in the photo. The app calls it "the city's per-km fare tier table".
+- Partial kilometres are counted as a full added km.
+- ₱65/L as the starting fuel price was not checked against current pump prices. Update `DEFAULT_FUEL_PRICE` in `features/fares/fareMatrix.ts`.
+- Two rows in the photo looked inconsistent (Badas → Madang ₱11–16 vs Madang → Badas Elem. School ₱15–21) and were kept as printed. "Badas Elementary School" appears twice under Mati Poblacion with the same fares and was entered once.
+- The Bisaya lines ("Pila ang plete?", "Ang plete sumala sa taripa sa Siyudad sa Mati.") should be checked by a native speaker.
+
+**Checks:** new `features/fares/fareMatrix.test.ts`; budget, assistant, seed and shared-database tests updated. `npx jest`: 253/253 passed. `npx tsc --noEmit` passed. No ESLint errors in the new files; remaining errors in edited files (setState in an effect in My Budgets) were already there. `npx expo export --platform web` built successfully. **Not checked in a browser or on a phone.**
+
+**Update (same day):** the team confirmed the fares are for **bao-bao and tricycle** rides. All wording now says "bao-bao and tricycle" (the ordinance office's name, Tricycle Franchising & Regulation Division, is kept as written). Kalaw Assistance also recognises "bao-bao" in fare questions. Tests: 156/156 in the assistant and fare suites passed; `npx tsc --noEmit` passed.
+
+**Not shipped yet:** not committed or pushed. The phone app needs a new APK (`eas build`); no new native modules.
+
 ---
 
 ## Last Updated
@@ -1120,3 +1153,4 @@ Offline-first phone app (synced copy + outbox) and assistant actions (2026-11-25
 AI Document Check for admin verification (2026-11-27).
 Sign-in lockout, animations, smarter assistant and document fact checks (2026-12-07).
 Clearer map with labelled pins, exact pins from Google Maps, admin price editing (2026-12-07).
+Fair Fare Guide (official Mati tricycle fares) replaces transportation expenses (2026-12-07).

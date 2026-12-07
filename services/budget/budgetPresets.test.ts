@@ -21,7 +21,6 @@ const PRICES = [
 describe('buildBudgetPreset', () => {
   it('cheapest uses the lowest price in every category', () => {
     const r = buildBudgetPreset(PRICES, 'cheapest', 2, 3);
-    expect(r.transportation).toBe(230 * 2 * 2 + 80 * 2 * 2);
     expect(r.accommodation).toBe(1200 * 1 * 2);
     expect(r.food).toBe(90 * 3 * 3 * 2);
     expect(r.activities).toBe(450 * 2); // per-boat price is not a per-person activity
@@ -32,15 +31,15 @@ describe('buildBudgetPreset', () => {
     const cheap = buildBudgetPreset(PRICES, 'cheapest', 2, 3);
     const comfort = buildBudgetPreset(PRICES, 'comfort', 2, 3);
     expect(comfort.accommodation).toBe(9500 * 2);
-    const total = (x: typeof cheap) => x.transportation + x.accommodation + x.food + x.activities + x.other;
+    const total = (x: typeof cheap) => x.accommodation + x.food + x.activities + x.other;
     expect(total(comfort)).toBeGreaterThan(total(cheap));
   });
 
   it('a day trip has no accommodation, and missing prices are explained', () => {
     const r = buildBudgetPreset([], 'mid', 1, 1);
     expect(r.accommodation).toBe(0);
-    expect(r.transportation).toBe(0);
+    expect(r).not.toHaveProperty('transportation');
     expect(r.notes.join(' ')).toMatch(/Day trip/);
-    expect(r.notes.join(' ')).toMatch(/No published fares/);
+    expect(r.notes.join(' ')).toMatch(/Fair Fare Guide/);
   });
 });

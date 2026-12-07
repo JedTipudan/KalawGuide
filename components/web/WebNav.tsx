@@ -184,6 +184,7 @@ const TOURIST_LINKS = [
   { label: 'Budget', route: '/(web)/budget' },
   { label: 'Trips', route: '/(web)/trips' },
   { label: 'Expenses', route: '/(web)/expenses' },
+  { label: 'Fares', route: '/(web)/fare-guide' },
   { label: 'Businesses', route: '/(web)/businesses' },
   { label: 'Emergency', route: '/(web)/emergency' },
 ];

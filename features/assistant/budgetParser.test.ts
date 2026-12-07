@@ -25,14 +25,14 @@ describe('parseBudgetRequest', () => {
     expect(parseBudgetRequest('my budget is 3000 pesos', DESTS).budgetCap).toBe(3000);
   });
 
-  it('full request: origin, transport, rooms, nights, food, accommodation preference', () => {
+  it('full request: origin, rooms, nights, food, accommodation preference', () => {
     const r = parseBudgetRequest(
       'Budget for 2 nights at pujada bay for five friends from Davao City by van, 2 rooms, cheap hotel, food ₱250 per day',
       DESTS,
     );
     expect(r).toMatchObject({
       destination: 'Pujada Bay', travelers: 5, nights: 2, days: 3, rooms: 2,
-      origin: 'Davao City', transport: 'van', accommodation: 'budget', foodPerPersonPerDay: 250,
+      origin: 'Davao City', accommodation: 'budget', foodPerPersonPerDay: 250,
     });
     expect(r.budgetCap).toBeUndefined(); // the ₱250 is food, not a cap
     expect(r.missing).toEqual([]);

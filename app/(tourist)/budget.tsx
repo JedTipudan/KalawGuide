@@ -29,7 +29,6 @@ export default function BudgetScreen() {
   const [travelers, setTravelers] = useState('2');
   const [travelDate, setTravelDate] = useState('');
   const [days, setDays] = useState('3');
-  const [transportation, setTransportation] = useState('2000');
   const [accommodation, setAccommodation] = useState('4000');
   const [food, setFood] = useState('3000');
   const [activities, setActivities] = useState('2000');
@@ -50,7 +49,6 @@ export default function BudgetScreen() {
 
   function applyPreset(l: BudgetLevel) {
     const p = buildBudgetPreset(prices, l, Number(travelers) || 1, Number(days) || 1);
-    setTransportation(String(p.transportation));
     setAccommodation(String(p.accommodation));
     setFood(String(p.food));
     setActivities(String(p.activities));
@@ -63,7 +61,6 @@ export default function BudgetScreen() {
   const plan: Partial<BudgetPlan> = {
     travelers: Number(travelers) || 1,
     durationDays: Number(days) || 1,
-    transportation: Number(transportation) || 0,
     accommodation: Number(accommodation) || 0,
     food: Number(food) || 0,
     activities: Number(activities) || 0,
@@ -78,11 +75,11 @@ export default function BudgetScreen() {
       const db = await getDatabase();
       const id = generateId();
       await db.runAsync(
-        `INSERT INTO budget_plans (id, user_id, title, travelers, duration_days, transportation,
+        `INSERT INTO budget_plans (id, user_id, title, travelers, duration_days,
          accommodation, food, activities, miscellaneous, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, user.id, `Trip to ${destination}`, plan.travelers!, plan.durationDays!,
-         plan.transportation!, plan.accommodation!, plan.food!, plan.activities!, plan.miscellaneous!,
+         plan.accommodation!, plan.food!, plan.activities!, plan.miscellaneous!,
          now(), now()]
       );
       const base = Platform.OS === 'web' ? '/(web)' : '/(tourist)';
@@ -95,7 +92,6 @@ export default function BudgetScreen() {
     { label: 'Number of travelers', placeholder: '2 travelers', value: travelers, onChange: setTravelers },
     { label: 'Travel date', placeholder: '12 June 2027', value: travelDate, onChange: setTravelDate },
     { label: 'Number of days', placeholder: '3 days', value: days, onChange: setDays },
-    { label: 'Transportation · total', placeholder: '₱2,000', value: transportation, onChange: setTransportation },
     { label: 'Accommodation · total', placeholder: '₱4,000', value: accommodation, onChange: setAccommodation },
     { label: 'Food budget · total', placeholder: '₱3,000', value: food, onChange: setFood },
     { label: 'Activities · total', placeholder: '₱2,000', value: activities, onChange: setActivities },
@@ -192,7 +188,6 @@ export default function BudgetScreen() {
                 ₱{summary.perPerson.toLocaleString()} per person · {travelers || 1} travelers
               </Text>
               {[
-                { label: 'Transportation', value: summary.transportation },
                 { label: 'Accommodation', value: summary.accommodation },
                 { label: 'Food', value: summary.food },
                 { label: 'Activities', value: summary.activities },

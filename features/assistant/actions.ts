@@ -41,6 +41,7 @@ export function canAct(user: User | null): string | null {
 /**
  * Saves the assistant's itemized estimate as a budget plan. Values are stored so the Budget results
  * screen (calculateBudget: accommodation × days, food × days × travelers) shows the same total.
+ * Transportation is not budgeted (the column keeps its default 0); fares are in the Fair Fare Guide.
  */
 export async function saveBudgetPlan(user: User, dest: { id: string; name: string }, r: TripBudgetResult): Promise<string> {
   const db = await getDatabase();
@@ -50,10 +51,10 @@ export async function saveBudgetPlan(user: User, dest: { id: string; name: strin
   const s = r.subtotals;
   await db.runAsync(
     `INSERT INTO budget_plans (id, user_id, title, destination_id, destination_name, travelers, duration_days,
-       transportation, accommodation, food, activities, miscellaneous, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       accommodation, food, activities, miscellaneous, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, user.id, `Trip to ${dest.name}`, dest.id, dest.name, r.travelers, days,
-     s.transportation, s.accommodation / days, s.food / (days * r.travelers),
+     s.accommodation / days, s.food / (days * r.travelers),
      s.entrance_fees + s.activities, s.additional + r.contingency, ts, ts]
   );
   return id;
@@ -63,7 +64,6 @@ export async function saveBudgetPlan(user: User, dest: { id: string; name: strin
 
 const EXPENSE_CATEGORY: [ExpenseCategory, RegExp][] = [
   ['food', /\b(food|lunch|dinner|breakfast|meal|snacks?|coffee|drinks?|kain|merienda|restaurant)\b/],
-  ['transportation', /\b(fare|tricycle|van|bus|jeep\w*|habal\w*|ride|gas|fuel|transport\w*|taxi|boat)\b/],
   ['accommodation', /\b(hotel|room|resort|stay|inn|lodg\w*|cottage)\b/],
   ['activities', /\b(tour|entrance|fee|island hopping|surf\w*|snorkel\w*|activit\w*|ticket)\b/],
   ['shopping', /\b(souvenir|shop\w*|pasalubong|bought|buy|gift)\b/],

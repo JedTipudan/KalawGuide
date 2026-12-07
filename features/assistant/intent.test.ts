@@ -15,6 +15,7 @@ describe('classifyIntent', () => {
     ['What activities can I try in Mati?', 'activity_search'],
     ['Where can I go surfing?', 'activity_search'],
     ['How do I get to Mati from Davao City by bus?', 'transportation'],
+    ['Pila ang plete sa bao-bao?', 'transportation'],
     ['What local food should I try?', 'food_recommendation'],
     ['Tell me about Pujada Bay', 'destination_details'],
     ['What are the top destinations in Davao Oriental?', 'destination_search'],

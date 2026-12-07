@@ -60,11 +60,12 @@ Submits for verification       Manages destinations & contacts      Plans trips,
   - **Add to My Trips**.
 - **Live map page:** every destination on one map, plus your real-time GPS location.
 - **Businesses:** verified local businesses only. Each one shows its prices, products, services, facilities and contact details.
-- **Budget planner:** a deterministic trip estimate (transport, accommodation, food, activities, fees), with saved budgets. **Quick fill** presets (💸 Cheapest · ⚖️ Mid-range · 🌴 Comfort) fill every amount from prices published in KalawGuide and show where each number came from.
+- **Fair Fare Guide 🛺:** Mati City's official bao-bao and tricycle fares (City Ordinance No. 527, s. 2022), so tourists know the legal fare before they ride and aren't overcharged. Pick a starting point (Madang Market/Terminal, Poblacion or Badas), search a destination, and see the fare per passenger plus the 20% senior/PWD/student price. Tapping a route shows a large **show-the-driver** card. Fares follow the fuel price column; trips not on the list get a **distance estimate** from the per-km fare tiers (₱15–30 for the first 3 km, then ₱2–9 per km). Also has tips against overcharging (ask for the posted taripa, note the body number, agree on pakyaw fares first). Built into the app, so it **works offline**. Opened from Home, Profile, the website's **Fares** menu, each destination page and Kalaw Assistance. Data: `features/fares/fareMatrix.ts`.
+- **Budget planner:** a deterministic trip estimate (accommodation, food, activities, fees), with saved budgets. Transportation is **not** budgeted; local rides are covered by the Fair Fare Guide. **Quick fill** presets (💸 Cheapest · ⚖️ Mid-range · 🌴 Comfort) fill every amount from prices published in KalawGuide and show where each number came from.
 - **Photos everywhere, never repeated:** every destination and business card shows its own picture. An owner's upload comes first; otherwise the app uses a bundled photo: the team's resort photos, plus Wikimedia Commons photos of Mati and Davao Oriental (Dahican, Pujada Bay, Hamiguitan, Aliwagwag, Cape San Agustin, Subangan Museum, the baywalk, kinilaw, tricycles). See `utils/placeImages.ts`; authors and licenses are in [`assets/images/places/commons/CREDITS.md`](assets/images/places/commons/CREDITS.md).
 - **Resort and business pages** have a location map, the distance from you, and **Get directions**.
 - **My Trips:** a day-by-day itinerary planner.
-- **Expense tracker:** actual spending against the estimate, with category totals.
+- **Expense tracker:** actual spending against the estimate, with category totals (accommodation, food, activities, shopping, other).
 - **Favorites, Recommendations, Emergency information** (tappable phone numbers).
 - **Kalaw Assistance:** an offline travel assistant (see below).
 - **Profile:** account details, Light / Dark / System theme, quick links, sign out.
@@ -150,10 +151,11 @@ A travel assistant with a **cloud AI** (online) and a **local AI** (offline). Bo
 | "What are the best places to visit in Mati?" | **3 recommended places**, each with why to go, the category, the entrance fee and a card |
 | "Best beach / nature / free places to visit" | The same, filtered by your preference |
 | "How much for Dahican Beach for 4 people, 3 days?" | An itemized budget estimate |
-| "What is the cheapest trip for 2 people, 3 days?" / "pinakamura?" | The cheapest fare, room, meals and free spots in KalawGuide, with a total and a budget check |
+| "What is the cheapest trip for 2 people, 3 days?" / "pinakamura?" | The cheapest room, meals and free spots in KalawGuide, with a total and a budget check (rides point to the Fair Fare Guide) |
 | "Cheapest place to stay" / "cheapest food" / "cheapest activities" | The 3 lowest published prices of that type, lowest first |
 | "Plan a 3-day trip for 2 people" | A day-by-day plan with entrance fees totalled |
-| "Where can I stay?" / "Where to eat?" / "How do I get to Mati?" | Verified accommodation, food or transport, with published prices |
+| "Where can I stay?" / "Where to eat?" | Verified accommodation or food, with published prices |
+| "How much is the bao-bao to Dahican Beach?" / "Pila ang plete sa DOrSU?" | **Official bao-bao and tricycle fares** from City Ordinance No. 527, s. 2022, per passenger, with the 20% senior/PWD/student price, tips against overcharging and an *Open the Fair Fare Guide* button |
 | "How do I book a room?" | An explanation that KalawGuide doesn't take bookings, plus contact details for verified businesses |
 | "Emergency numbers" | Police, hospital, fire, coast guard and disaster office, each marked verified or not |
 
@@ -164,7 +166,7 @@ Signed-in tourists can ask Kalaw Assistance to **save** things, not just explain
 | Say something like… | It does |
 |---|---|
 | "Create a budget for Dahican Beach, 2 people, 3 days, food ₱300" | Builds the itemized estimate and **saves it to My Budgets**, with an *Open this budget* button |
-| "Add ₱150 lunch to my expenses" / "I spent 200 on tricycle fare" | **Adds an expense** with the amount and category (food, transportation, accommodation, activities, shopping, other) |
+| "Add ₱150 lunch to my expenses" | **Adds an expense** with the amount and category (food, accommodation, activities, shopping, other) |
 | "Add Sunrise Resort to my favorites" | **Adds a destination or business** to Favorites (it tells you if it's already there) |
 | "Create a 2-day trip to Dahican Beach" | **Creates a trip** in My Trips, with a visit to that place on day 1 |
 
@@ -336,7 +338,7 @@ The tests run the app's real migrations and SQL against Node's built-in SQLite (
 - **Prices on lists:** `utils/priceLabel.ts` formats the entrance fee and the "From ₱…" price shown on every destination and business card.
 - **Demo listings** (`database/seeds/demoContent.ts`) are added on every launch if missing, so they also reach existing installs:
   - 4 more destinations (Sleeping Dinosaur, Waniban Island, Pujada Island, Subangan Museum).
-  - 13 approved businesses: Mati resorts with photos, plus food, transport and island hopping.
+  - 12 approved businesses: Mati resorts with photos, plus food, a Davao–Mati van listing and island hopping.
   - **Their prices are sample values.** They're labelled "sample price" and treated as *estimates*, never as verified. No contact numbers are invented.
 - **Each device or browser has its own copy.** On the deployed website, every visitor starts from the same seed data, but their accounts and changes stay on their own device. Shared, cross-device data would need a backend, which is outside the free setup.
 - **To reset:** uninstall the app (mobile), or clear site data in DevTools → Application → Storage (web).
@@ -504,6 +506,8 @@ Colors come straight from the Figma variables (Design System › Semantic color 
 ## Changelog
 
 The latest changes are listed first. Full details, including what AI did, are in [`AI_DISCLOSURE_LOG.md`](AI_DISCLOSURE_LOG.md).
+
+- **Fair Fare Guide replaces transportation expenses.** Transportation was removed from the budget planner, saved budgets, the expense tracker and the assistant's trip estimates. In its place, the new **🛺 Fair Fare Guide** shows Mati City's official bao-bao and tricycle fares (Ordinance No. 527, s. 2022) offline, with a show-the-driver card, a distance estimate and tips against overcharging. Destination pages show the official fare, and Kalaw Assistance answers "How much is the bao-bao to Dahican Beach?" from the fare matrix. The demo tricycle listing (₱150 to Dahican), which disagreed with the official fare, was removed.
 
 - **Map detail in dark mode.** The map now uses the detailed street map in dark mode too, so roads, beaches and places show around each pin like on Google Maps. A destination's map opens closer (zoom 16).
 

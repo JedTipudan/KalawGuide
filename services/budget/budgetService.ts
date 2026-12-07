@@ -8,7 +8,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Itemized trip budget used by KalawAssistance. Respects each price's pricing
- * model so e.g. a vehicle fare is charged per vehicle, never per traveler.
+ * model so e.g. a per-boat price is charged per boat, never per traveler.
+ * Transportation is not part of the budget: local fares are in the Fair Fare Guide.
  * Items with an unknown amount are returned in `missing`, never guessed.
  */
 export function calculateTripBudget(input: TripBudgetInput): TripBudgetResult {
@@ -32,7 +33,7 @@ export function calculateTripBudget(input: TripBudgetInput): TripBudgetResult {
   };
 
   const subtotals: Record<TripCostCategory, number> = {
-    transportation: 0, accommodation: 0, food: 0, entrance_fees: 0, activities: 0, additional: 0,
+    accommodation: 0, food: 0, entrance_fees: 0, activities: 0, additional: 0,
   };
   const lines: TripBudgetLine[] = [];
   const missing: TripCostItem[] = [];
@@ -79,7 +80,6 @@ export function calculateBudget(plan: Partial<BudgetPlan>): BudgetSummary {
   const travelers = Math.max(1, safeNumber(plan.travelers, 1));
   const days = Math.max(1, safeNumber(plan.durationDays, 1));
 
-  const transportation = safeNumber(plan.transportation);
   // Accommodation: cost per night × number of nights
   const accommodation = safeNumber(plan.accommodation) * days;
   // Food: daily budget × days × travelers
@@ -87,11 +87,10 @@ export function calculateBudget(plan: Partial<BudgetPlan>): BudgetSummary {
   const activities = safeNumber(plan.activities);
   const miscellaneous = safeNumber(plan.miscellaneous);
 
-  const total = transportation + accommodation + food + activities + miscellaneous;
+  const total = accommodation + food + activities + miscellaneous;
   const perPerson = travelers > 0 ? total / travelers : 0;
 
   return {
-    transportation,
     accommodation,
     food,
     activities,

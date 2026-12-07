@@ -157,16 +157,6 @@ const BUSINESSES: SeedBusiness[] = [
     ],
     facilities: [['Air-conditioned', '❄️'], ['Luggage space', '🧳']],
   },
-  {
-    id: 'seed_biz_localrides', name: 'Mati Tricycle & Habal-habal Rides (demo)', category: 'transport', barangay: 'Poblacion',
-    description: 'Demo listing: local rides from the city proper to Dahican and the viewpoints. Agree on the fare before riding.',
-    hours: '5:00 AM – 9:00 PM', lat: 6.9519, lng: 126.2170,
-    prices: [
-      ['Tricycle, city proper → Dahican', 150, 'per tricycle one way', 'other', 'Good for up to 4'],
-      ['Habal-habal, city proper → Dahican', 80, 'per person one way', 'per_person', 'Motorcycle ride'],
-    ],
-    facilities: [['Short trips', '🛺']],
-  },
 
   // ── Tours ────────────────────────────────────────────────────────────────────
   {
@@ -220,6 +210,12 @@ const FEE_UPDATES: [name: string, from: number, to: number][] = [
 ];
 
 export async function seedDemoContent(db: SQLiteDatabase, ts: string): Promise<void> {
+  // The demo tricycle listing quoted made-up fares that disagree with the city's official fare matrix
+  // (now in the Fair Fare Guide), so it is removed from installs that already have it.
+  await db.runAsync("DELETE FROM listing_prices WHERE business_id = 'seed_biz_localrides'");
+  await db.runAsync("DELETE FROM listing_facilities WHERE business_id = 'seed_biz_localrides'");
+  await db.runAsync('DELETE FROM businesses WHERE id = ? AND owner_id = ?', ['seed_biz_localrides', DEMO_OWNER_ID]);
+
   // Skip if this version (v4: Mati prices + OpenStreetMap/Wikipedia positions) of the demo content is already in place.
   const done = await db.getFirstAsync<{ id: string }>(
     `SELECT id FROM businesses WHERE id = 'seed_biz_somewhere' AND ABS(latitude - 6.931) < 0.00001

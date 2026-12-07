@@ -61,13 +61,12 @@ export default function ExpensesScreen() {
   }
 
   const total = calculateTotalExpenses(expenses);
-  const estimated = 12000;
+  const estimated = 10000;
   const remaining = Math.max(0, estimated - total);
   const remainingPct = Math.round((remaining / estimated) * 100);
   const base = Platform.OS === 'web' ? '/(web)' : '/(tourist)';
 
   const CATEGORIES = [
-    { key: 'transportation', label: 'Transportation', estimated: 2000 },
     { key: 'accommodation', label: 'Accommodation', estimated: 4000 },
     { key: 'food', label: 'Food', estimated: 3000 },
     { key: 'activities', label: 'Activities', estimated: 2000 },
@@ -159,7 +158,6 @@ export default function ExpensesScreen() {
             </Text>
             {expenses.length === 0 ? (
               <>
-                <Text style={[styles.historyRow, { color: colors.text }]}>Transportation · 12 June · ₱1,200</Text>
                 <Text style={[styles.historyRow, { color: colors.text }]}>Accommodation · 12 June · ₱2,000</Text>
                 <Text style={[styles.historyRow, { color: colors.text }]}>Food · 12 June · ₱1,000</Text>
                 <Text style={[styles.manageLink, { color: colors.primary }]}>Manage expense · Edit · Remove</Text>

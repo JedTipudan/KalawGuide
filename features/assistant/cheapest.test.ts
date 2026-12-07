@@ -37,7 +37,8 @@ describe('demo seed', () => {
     const biz = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM businesses WHERE verification_status = 'approved'");
     const prices = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM listing_prices');
     const dests = await db.getAllAsync<{ name: string }>('SELECT name FROM destinations ORDER BY name');
-    expect(biz!.n).toBe(13);
+    expect(biz!.n).toBe(12); // the old demo tricycle listing is retired in favor of the official fares
+    expect(await db.getFirstAsync("SELECT id FROM businesses WHERE id = 'seed_biz_localrides'")).toBeNull();
     expect(prices!.n).toBeGreaterThan(25);
     expect(dests.map(d => d.name)).toEqual(expect.arrayContaining(['Sleeping Dinosaur', 'Waniban Island', 'Dahican Beach']));
   });
@@ -100,12 +101,12 @@ describe('what is cheapest', () => {
     expect(r.meta.hasEstimates).toBe(true);
   });
 
-  it('cheapest food and transport pick the lowest prices', async () => {
+  it('cheapest food picks the lowest price; cheapest transport gives the official fares', async () => {
     const food = await ask('cheapest food in Mati');
     expect(food.content).toContain('Budget meal');
     const ride = await ask('pinakamura nga transport');
-    expect(ride.content).toContain('Cheapest transport');
-    expect(ride.content).toContain('Habal-habal');
+    expect(ride.content).toContain('Official bao-bao and tricycle fares');
+    expect(ride.content).not.toContain('Habal-habal');
   });
 
   it('"what is cheapest?" builds the cheapest full trip', async () => {
@@ -114,8 +115,10 @@ describe('what is cheapest', () => {
     const budget = r.meta.cards?.find(c => c.type === 'budget')?.data as TripBudgetResult;
     expect(budget.travelers).toBe(2);
     expect(budget.days).toBe(3);
-    // Bus (₱230) beats the van (₱300); the ₱1,200 fan room is the cheapest stay.
-    expect(r.content).toContain('Bus fare Davao City');
+    // No transport in the budget; the ₱1,200 fan room is the cheapest stay.
+    expect(r.content).not.toContain('Bus fare Davao City');
+    expect(budget.subtotals).not.toHaveProperty('transportation');
+    expect(r.content).toContain('Fair Fare Guide');
     expect(budget.subtotals.accommodation).toBe(1200 * 2);
     expect(budget.subtotals.food).toBe(90 * 3 * 3 * 2);
     expect(budget.groupTotal).toBeGreaterThan(0);

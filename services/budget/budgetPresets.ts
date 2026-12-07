@@ -11,7 +11,6 @@ import { formatCurrency } from '../../utils/helpers';
 export type BudgetLevel = 'cheapest' | 'mid' | 'comfort';
 
 export interface BudgetPreset {
-  transportation: number;
   accommodation: number;
   food: number;
   activities: number;
@@ -37,19 +36,6 @@ export function buildBudgetPreset(prices: PriceInfo[], level: BudgetLevel, trave
   const perPerson = (p: PriceInfo) => unitToPricingModel(p.unit) === 'per_person';
   const notes: string[] = [];
 
-  const toMati = pick(sorted.filter(p => p.businessCategory === 'transport' && perPerson(p) && /davao/i.test(p.title)), level);
-  const local = sorted.find(p => p.businessCategory === 'transport' && perPerson(p) && !/davao/i.test(p.title));
-  let transportation = 0;
-  if (toMati) {
-    transportation += toMati.amount * 2 * t;
-    notes.push(`🚌 ${toMati.title}: ${formatCurrency(toMati.amount)} × 2 ways × ${t}`);
-  }
-  if (local) {
-    transportation += local.amount * 2 * t;
-    notes.push(`🛵 ${local.title}: ${formatCurrency(local.amount)} × 2 ways × ${t}`);
-  }
-  if (!toMati && !local) notes.push('🚌 No published fares yet — enter your own transport amount.');
-
   const room = pick(sorted.filter(p => p.businessCategory === 'accommodation' && unitToPricingModel(p.unit) === 'per_room'), level);
   let accommodation = 0;
   if (nights === 0) notes.push('🏨 Day trip — no accommodation.');
@@ -72,9 +58,10 @@ export function buildBudgetPreset(prices: PriceInfo[], level: BudgetLevel, trave
     notes.push(`🏄 ${activity.title} (${activity.businessName}): ${formatCurrency(activity.amount)} × ${t}`);
   }
 
-  const other = roundUp((transportation + accommodation + food + activities) * 0.1, 50);
+  const other = roundUp((accommodation + food + activities) * 0.1, 50);
   notes.push('➕ Other: 10% buffer for snacks, tips and surprises.');
   if (prices.some(p => !p.verified)) notes.push('Includes sample or estimated prices — confirm with each business.');
+  notes.push('🛺 Rides around Mati: check the official tricycle fares in the Fair Fare Guide.');
 
-  return { transportation, accommodation, food, activities, other, notes };
+  return { accommodation, food, activities, other, notes };
 }

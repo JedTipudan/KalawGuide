@@ -234,7 +234,7 @@ export default function WebLandingScreen() {
             <View style={[s.budgetCard, { backgroundColor: budgetCardBg, borderColor: colors.border, borderWidth: 1 }]}>
               <Text style={[s.budgetCardTitle, { color: budgetTitle }]}>A weekend for two</Text>
               <Text style={[s.budgetMeta, { color: budgetMuted }]}>Example only · 2 travelers · 3 days</Text>
-              {[['Transportation', '₱2,000'], ['Accommodation', '₱4,000'], ['Food', '₱3,000'], ['Activities', '₱2,000'], ['Other expenses', '₱1,000']].map(([label, val]) => (
+              {[['Accommodation', '₱4,000'], ['Food', '₱3,000'], ['Activities', '₱2,000'], ['Other expenses', '₱1,000']].map(([label, val]) => (
                 <View key={label} style={s.budgetRow2}>
                   <Text style={[s.budgetRowText, { color: budgetMuted }]}>{label}</Text>
                   <Text style={[s.budgetRowText, { color: budgetMuted }]}>{val}</Text>
@@ -243,9 +243,9 @@ export default function WebLandingScreen() {
               <View style={[s.budgetDivider, { backgroundColor: budgetDivider }]} />
               <View style={s.budgetRow2}>
                 <Text style={[s.budgetTotal, { color: budgetTitle }]}>Estimated total</Text>
-                <Text style={[s.budgetTotal, { color: colors.primary }]}>₱12,000</Text>
+                <Text style={[s.budgetTotal, { color: colors.primary }]}>₱10,000</Text>
               </View>
-              <Text style={[s.budgetPerPerson, { color: budgetMuted }]}>₱6,000 per person · Traveler-entered amounts</Text>
+              <Text style={[s.budgetPerPerson, { color: budgetMuted }]}>₱5,000 per person · Traveler-entered amounts</Text>
             </View>
           </div>
         </div>

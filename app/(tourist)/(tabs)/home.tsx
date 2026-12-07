@@ -98,6 +98,18 @@ export default function HomeScreen() {
             </Text>
           </TouchableOpacity>
 
+          {/* Fair Fare Guide entry */}
+          <TouchableOpacity
+            style={[styles.searchBar, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={() => router.push('/(tourist)/fare-guide' as any)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.searchPlaceholder, { color: colors.primary }]}>
+              🛺  Fair Fare Guide — official bao-bao & tricycle fares
+            </Text>
+          </TouchableOpacity>
+
           {/* Category chips */}
           <View style={styles.categoryRow}>
             {CATEGORIES.map(cat => (

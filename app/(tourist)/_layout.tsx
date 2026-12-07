@@ -12,6 +12,7 @@ export default function TouristLayout() {
       <Stack.Screen name="add-expense" />
       <Stack.Screen name="itinerary/[id]" />
       <Stack.Screen name="emergency" />
+      <Stack.Screen name="fare-guide" />
       <Stack.Screen name="map" />
       <Stack.Screen name="my-budgets" />
       <Stack.Screen name="settings" />

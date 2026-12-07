@@ -113,6 +113,11 @@ export default function ProfileScreen() {
               <Text style={[styles.menuChevron, { color: colors.muted }]}>›</Text>
             </TouchableOpacity>
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <TouchableOpacity style={styles.menuRow} onPress={() => router.push(`${base}/fare-guide` as any)}>
+              <Text style={[styles.menuItem, { color: colors.text }]}>🛺  Fair Fare Guide</Text>
+              <Text style={[styles.menuChevron, { color: colors.muted }]}>›</Text>
+            </TouchableOpacity>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <TouchableOpacity style={styles.menuRow} onPress={() => router.push(`${base}/recommendations` as any)}>
               <Text style={[styles.menuItem, { color: colors.text }]}>✨  Recommendations</Text>
               <Text style={[styles.menuChevron, { color: colors.muted }]}>›</Text>

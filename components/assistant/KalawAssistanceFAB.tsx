@@ -89,6 +89,8 @@ export function KalawAssistanceFAB() {
         return isWeb ? null : ('/(tourist)/favorites' as never);
       case 'itinerary':
         return (isWeb ? '/(web)/trips' : { pathname: '/(tourist)/itinerary/[id]', params: { id: t.id } }) as never;
+      case 'fare-guide':
+        return { pathname: isWeb ? '/(web)/fare-guide' : '/(tourist)/fare-guide', params: { q: t.q ?? '' } } as never;
     }
   }, [isWeb]);
   const [messages, setMessages] = useState<AssistantMessage[]>([]);

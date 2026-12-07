@@ -22,7 +22,7 @@ export default function BudgetResultsScreen() {
     getDatabase().then(db =>
       db.getFirstAsync<{
         id: string; user_id: string; title: string; destination_name: string | null;
-        travelers: number; duration_days: number; transportation: number;
+        travelers: number; duration_days: number;
         accommodation: number; food: number; activities: number; miscellaneous: number;
         created_at: string; updated_at: string;
       }>('SELECT * FROM budget_plans WHERE id = ?', [id])
@@ -31,7 +31,7 @@ export default function BudgetResultsScreen() {
         id: row.id, userId: row.user_id, title: row.title,
         destinationName: row.destination_name ?? undefined,
         travelers: row.travelers, durationDays: row.duration_days,
-        transportation: row.transportation, accommodation: row.accommodation,
+        accommodation: row.accommodation,
         food: row.food, activities: row.activities, miscellaneous: row.miscellaneous,
         createdAt: row.created_at, updatedAt: row.updated_at,
       });
@@ -43,7 +43,6 @@ export default function BudgetResultsScreen() {
   const summary = calculateBudget(plan);
 
   const BREAKDOWN = [
-    { label: '🚌 Transportation', value: summary.transportation, desc: 'Total transport costs' },
     { label: '🏨 Accommodation', value: summary.accommodation, desc: `₱${plan.accommodation.toLocaleString()} × ${plan.durationDays} night(s)` },
     { label: '🍽 Food', value: summary.food, desc: `₱${plan.food.toLocaleString()} × ${plan.durationDays} day(s) × ${plan.travelers} person(s)` },
     { label: '🏄 Activities', value: summary.activities, desc: 'Total activity costs' },

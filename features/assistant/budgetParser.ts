@@ -3,8 +3,6 @@
  * calculateTripBudget. Only extracts what the user said; never fills prices.
  */
 
-export type TransportType = 'van' | 'bus' | 'tricycle' | 'habal_habal' | 'jeepney' | 'boat' | 'car';
-
 export interface BudgetRequest {
   destination?: string;
   origin?: string;
@@ -14,7 +12,6 @@ export interface BudgetRequest {
   rooms?: number;
   budgetCap?: number;
   foodPerPersonPerDay?: number;
-  transport?: TransportType;
   accommodation?: 'budget' | 'premium' | 'none';
   missing: ('destination' | 'travelers' | 'days')[];
 }
@@ -25,11 +22,6 @@ const WORDS: Record<string, number> = {
 const NUM = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)';
 const toNum = (s: string) => WORDS[s] ?? Number(s);
 const money = (s: string) => Number(s.replace(/,/g, ''));
-
-const TRANSPORT: [RegExp, TransportType][] = [
-  [/\bvans?\b/, 'van'], [/\bbus(es)?\b/, 'bus'], [/\btricycles?\b/, 'tricycle'],
-  [/\b(habal|motorcycle)/, 'habal_habal'], [/\bjeep/, 'jeepney'], [/\b(boat|bangka)/, 'boat'], [/\b(car|private vehicle)\b/, 'car'],
-];
 
 const GENERIC_WORDS = new Set(['beach', 'mount', 'range', 'falls', 'island', 'islands', 'city', 'market', 'public', 'river', 'park', 'cape', 'point']);
 
@@ -75,8 +67,6 @@ export function parseBudgetRequest(text: string, destinationNames: string[]): Bu
 
   const origin = t.match(/\bfrom ([a-z][a-z .]*?)(?= to\b| by\b|,|\.|\?|$)/);
   if (origin) r.origin = origin[1].trim().replace(/\b\w/g, c => c.toUpperCase());
-
-  r.transport = TRANSPORT.find(([re]) => re.test(t))?.[1];
 
   if (!r.accommodation) {
     if (/\b(no (hotel|accommodation)|without (hotel|accommodation))\b/.test(t)) r.accommodation = 'none';

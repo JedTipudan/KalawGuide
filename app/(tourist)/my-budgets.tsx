@@ -14,7 +14,7 @@ import { Typography, Spacing, Radius, Shadows } from '../../constants/tokens';
 
 interface BudgetRow {
   id: string; title: string; travelers: number; duration_days: number;
-  transportation: number; accommodation: number; food: number;
+  accommodation: number; food: number;
   activities: number; miscellaneous: number; created_at: string;
 }
 
@@ -31,7 +31,7 @@ export default function MyBudgetsScreen() {
     if (!user) return;
     const db = await getDatabase();
     const rows = await db.getAllAsync<BudgetRow>(
-      'SELECT id, title, travelers, duration_days, transportation, accommodation, food, activities, miscellaneous, created_at FROM budget_plans WHERE user_id = ? ORDER BY created_at DESC',
+      'SELECT id, title, travelers, duration_days, accommodation, food, activities, miscellaneous, created_at FROM budget_plans WHERE user_id = ? ORDER BY created_at DESC',
       [user.id]
     );
     setBudgets(rows);
@@ -91,7 +91,6 @@ export default function MyBudgetsScreen() {
           const summary = calculateBudget({
             travelers: item.travelers,
             durationDays: item.duration_days,
-            transportation: item.transportation,
             accommodation: item.accommodation,
             food: item.food,
             activities: item.activities,

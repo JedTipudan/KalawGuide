@@ -201,7 +201,7 @@ describe('Shared online database: the instructor scenario across devices', () =>
 
     // The shared seed ran once: one admin, one set of demo resorts.
     expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE email = 'admin@kalawguide.app'"))!.n).toBe(1);
-    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM businesses WHERE id LIKE 'seed_biz_%'"))!.n).toBe(13);
+    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM businesses WHERE id LIKE 'seed_biz_%'"))!.n).toBe(12);
   });
 });
 

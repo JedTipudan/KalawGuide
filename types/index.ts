@@ -245,7 +245,6 @@ export interface BudgetPlan {
   destinationName?: string;
   travelers: number;
   durationDays: number;
-  transportation: number;
   accommodation: number;
   food: number;
   activities: number;
@@ -255,7 +254,6 @@ export interface BudgetPlan {
 }
 
 export interface BudgetSummary {
-  transportation: number;
   accommodation: number;
   food: number;
   activities: number;
@@ -267,7 +265,6 @@ export interface BudgetSummary {
 // ─── Expenses ─────────────────────────────────────────────────────────────────
 
 export type ExpenseCategory =
-  | 'transportation'
   | 'accommodation'
   | 'food'
   | 'activities'
@@ -372,7 +369,8 @@ export type ActionTarget =
   | { screen: 'budget-results'; id: string }
   | { screen: 'expenses' }
   | { screen: 'favorites' }
-  | { screen: 'itinerary'; id: string };
+  | { screen: 'itinerary'; id: string }
+  | { screen: 'fare-guide'; q?: string };
 
 export type AssistantCard =
   | { type: 'destination'; data: DestinationCardData }
@@ -410,7 +408,6 @@ export type PricingModel =
   | 'one_time';
 
 export type TripCostCategory =
-  | 'transportation'
   | 'accommodation'
   | 'food'
   | 'entrance_fees'
