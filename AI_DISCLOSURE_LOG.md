@@ -1103,7 +1103,7 @@ AI tool: Claude Code (Anthropic). The team removed transportation expenses from 
 
 **Update (same day):** the team confirmed the fares are for **bao-bao and tricycle** rides. All wording now says "bao-bao and tricycle" (the ordinance office's name, Tricycle Franchising & Regulation Division, is kept as written). Kalaw Assistance also recognises "bao-bao" in fare questions. Tests: 156/156 in the assistant and fare suites passed; `npx tsc --noEmit` passed.
 
-**Not shipped yet:** not committed or pushed. The phone app needs a new APK (`eas build`); no new native modules.
+**Shipped:** committed to `main` as aab20b1 and pushed (Vercel redeploys the website from it). Android APK build started on EAS (`preview` profile, build 1741c44d-ed3b-4758-b8c5-dc5c48e8d248); no new native modules.
 
 ---
 
