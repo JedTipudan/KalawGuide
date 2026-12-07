@@ -9,6 +9,7 @@ import { getDatabase } from '../../../database/migrations/init';
 import { now, generateId } from '../../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows, statusLabel } from '../../../constants/tokens';
 import { BusinessVerificationStatus } from '../../../types';
+import { BusinessPriceEditor } from '../../../components/admin/BusinessPriceEditor';
 
 interface BizRow {
   id: string; name: string; category: string; address: string;
@@ -46,6 +47,7 @@ export default function AdminBusinessesScreen() {
   const [filter, setFilter] = useState<BusinessVerificationStatus | 'all'>('pending');
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [editingPrices, setEditingPrices] = useState<{ id: string; name: string } | null>(null);
   const shadow = isDark ? Shadows.dark.sm : Shadows.light.sm;
 
   const load = useCallback(async () => {
@@ -238,6 +240,14 @@ export default function AdminBusinessesScreen() {
                   </View>
                 </View>
                 <View style={styles.actions}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary }]}
+                    onPress={() => setEditingPrices({ id: item.id, name: item.name })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit prices and map pin of ${item.name}`}
+                  >
+                    <Text style={[styles.actionText, { color: colors.primary }]}>✏️ Prices & pin</Text>
+                  </TouchableOpacity>
                   {item.verification_status === 'pending' && (
                     <>
                       <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.success + '20', borderColor: colors.success }]} onPress={() => handleApprove(item.id)}>
@@ -300,6 +310,7 @@ export default function AdminBusinessesScreen() {
           )}
         </ScrollView>
       )}
+      <BusinessPriceEditor business={editingPrices} onClose={() => setEditingPrices(null)} />
     </SafeAreaView>
   );
 }

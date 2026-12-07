@@ -10,6 +10,7 @@ import { rw } from '../../utils/responsive';
 import { DocCheckBadge, DocCheckReport } from '../../components/admin/DocumentCheck';
 import { checkDocument, getDocumentChecks, worstVerdict, type DocCheck } from '../../features/docCheck/documentCheckService';
 import { DOC_AI_ENABLED } from '../../features/docCheck/aiVision';
+import { BusinessPriceEditor } from '../../components/admin/BusinessPriceEditor';
 
 interface BizRow {
   id: string; name: string; category: string; address: string;
@@ -56,6 +57,7 @@ export default function WebAdminBusinessesScreen() {
   const [loading, setLoading] = useState(true);
   const [checks, setChecks] = useState<Record<string, DocCheck>>({});
   const [checking, setChecking] = useState<Set<string>>(new Set());
+  const [editingPrices, setEditingPrices] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -283,6 +285,14 @@ export default function WebAdminBusinessesScreen() {
                         })()}
                       </View>
                       <View style={[s.cell, s.actions]}>
+                        <TouchableOpacity
+                          style={[s.actionBtn, { backgroundColor: colors.primary + '15', borderColor: colors.primary }]}
+                          onPress={() => setEditingPrices({ id: item.id, name: item.name })}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit prices and map pin of ${item.name}`}
+                        >
+                          <Text style={[s.actionText, { color: colors.primary }]}>✏️ Prices & pin</Text>
+                        </TouchableOpacity>
                         {item.verification_status === 'pending' && (
                           <>
                             <TouchableOpacity style={[s.actionBtn, { backgroundColor: colors.success + '20', borderColor: colors.success }]} onPress={() => handleApprove(item.id)}>
@@ -444,6 +454,7 @@ export default function WebAdminBusinessesScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       )}
+      <BusinessPriceEditor business={editingPrices} onClose={() => setEditingPrices(null)} />
     </AdminShell>
   );
 }

@@ -199,6 +199,9 @@ const LOCATION_FIXES: [name: string, oldLat: number, lat: number, lng: number, l
   ['Dahican Beach', 6.9333, 6.9243, 126.2809, 'Dahican, Mati City'],
   ['Cape San Agustin', 6.8167, 6.2693, 126.1930, 'Governor Generoso, Davao Oriental'],
   ['Pujada Bay', 6.9500, 6.8537, 126.2418, 'Mati City, Davao Oriental'],
+  // v4: the bay's own point (Wikipedia "Pujada Bay"), not the middle of OSM's bounding box, which
+  // put the pin in open sea far from anything tourists recognise.
+  ['Pujada Bay', 6.8537, 6.89139, 126.22722, 'Mati City, Davao Oriental'],
   ['Mount Hamiguitan Range', 7.0833, 6.7400, 126.1819, 'San Isidro, Davao Oriental'],
   ['Aliwagwag Falls', 7.7833, 7.7405, 126.3015, 'Cateel, Davao Oriental'],
   ['Mati City Public Market', 6.9500, 6.9568, 126.2075, 'Mati City, Davao Oriental'],
@@ -217,10 +220,11 @@ const FEE_UPDATES: [name: string, from: number, to: number][] = [
 ];
 
 export async function seedDemoContent(db: SQLiteDatabase, ts: string): Promise<void> {
-  // Skip if this version (v3: Mati prices + OpenStreetMap positions) of the demo content is already in place.
+  // Skip if this version (v4: Mati prices + OpenStreetMap/Wikipedia positions) of the demo content is already in place.
   const done = await db.getFirstAsync<{ id: string }>(
     `SELECT id FROM businesses WHERE id = 'seed_biz_somewhere' AND ABS(latitude - 6.931) < 0.00001
-       AND EXISTS (SELECT 1 FROM listing_prices WHERE id = 'seed_biz_dahicansurf_p3')`
+       AND EXISTS (SELECT 1 FROM listing_prices WHERE id = 'seed_biz_dahicansurf_p3')
+       AND NOT EXISTS (SELECT 1 FROM destinations WHERE name = 'Pujada Bay' AND ABS(latitude - 6.8537) < 0.00001)`
   );
   if (done) return;
 
@@ -281,9 +285,10 @@ export async function seedDemoContent(db: SQLiteDatabase, ts: string): Promise<v
       [lat, lng, location, ts, name, oldLat]
     );
   }
-  // Demo businesses belong to the demo owner (no one can sign in as it), so their pins are always kept current.
+  // Demo businesses belong to the demo owner (no one can sign in as it), so their pins are kept current,
+  // unless an admin has edited the business since it was seeded (e.g. moved its pin by hand).
   for (const b of BUSINESSES) {
-    await db.runAsync('UPDATE businesses SET latitude = ?, longitude = ? WHERE id = ? AND owner_id = ?', [b.lat, b.lng, b.id, DEMO_OWNER_ID]);
+    await db.runAsync('UPDATE businesses SET latitude = ?, longitude = ? WHERE id = ? AND owner_id = ? AND updated_at = created_at', [b.lat, b.lng, b.id, DEMO_OWNER_ID]);
   }
   await db.runAsync(
     "UPDATE destinations SET description = ? WHERE name = 'Pangyan Falls' AND id = 'seed_dest_pangyan_falls'",

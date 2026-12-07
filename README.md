@@ -84,7 +84,8 @@ Submits for verification       Manages destinations & contacts      Plans trips,
   - Checks in code on what the AI read: dates in the future or out of order, a business permit from an earlier year, a BIR number that isn't a TIN, names the AI says match but don't, and the owner's ID name against the account and the permit.
   - The records always win over the AI, and without a key only the duplicate checks run. It advises the admin and never approves on its own.
 - **User management:** change roles, block or unblock accounts.
-- **Destinations and categories:** add, edit, feature, hide or show.
+- **Destinations and categories:** add, edit (tap a destination), feature, hide or show. Edit the entrance fee, its *verified* label and the exact **map pin** (paste a Google Maps link or coordinates).
+- **Business prices and pins:** **✏️ Prices & pin** on any business edits every price tourists see (prices, services, products), marks each one verified or estimate, and sets the map pin. Changes go live at once.
 - **Emergency contacts:** add, edit, delete, and mark verified.
 - **Reports & analytics:**
   - Live counts for the **last 7 days, last 30 days or all time**.
@@ -193,7 +194,10 @@ Signed-in tourists can ask Kalaw Assistance to **save** things, not just explain
 - **Keyless map (fallback):**
 - **What it is:** a [Leaflet](https://leafletjs.com) map with **keyless Esri World Street Map tiles**. If those fail it switches to OpenStreetMap on its own, and a 🛰 button shows Esri satellite imagery. It **needs no API key in Expo Go, the APK or the website**. It only needs internet for the tiles, plus location permission for the blue dot. The attribution stays visible.
 - **Why not CARTO any more:** since 25 Sep 2026, CARTO tiles without a key show an "API KEY REQUIRED" watermark. If you prefer CARTO's style, set the optional `EXPO_PUBLIC_CARTO_KEY` (free at carto.com/basemaps/apikey). It's then tried first, with Esri as the fallback.
-- **Pins** use OpenStreetMap positions where the place is mapped (Dahican, Sleeping Dinosaur, Subangan, Menzi, Pujada Island, the public market, Amery, Dahican Surf Resort, Somewhere in Dahican); the others are approximate.
+- **Pins** are teardrop markers with the category icon (🌳 nature, 🌊 beach, 🏨 stay, 🍽 food, ⛵ tours, 🚌 transport) and a **name label**. Tourist-spot labels show from zoom 11; business labels show when you zoom in closer, so the map isn't crowded. Tapping a pin shows its price (entrance fee or "From ₱…", with *verified* or *estimate*), **View details** and **Directions ↗** (Google Maps).
+- **What's on the map:** tourist spots **and** verified businesses, with filter chips at the top: All, Tourist spots, Stay, Food, Tours, Transport (each with a count).
+- **Pin positions** come from OpenStreetMap, and Pujada Bay from Wikipedia. Positions that couldn't be confirmed are **Sleeping Dinosaur** (OSM gives only an approximate locality point, not the viewing deck) and **Waniban Island** (not in OSM). Admins can correct any pin: see *Admin: prices and map pins* below.
+- **Admin: prices and map pins.** *Destinations* → tap a destination to edit its entrance fee, *verified* label, details and **map pin**. *Businesses* → **✏️ Prices & pin** edits every price tourists see (published prices, services, products), marks each one verified or estimate, adds or removes prices, and sets the business pin. Changes are live at once and recorded in the Activity Logs. To set a pin, open Google Maps, right-click the exact spot (on a phone: press and hold), copy the coordinates it shows, and paste them, or paste the full Google Maps link. **Check on Google Maps ↗** opens the pin to confirm it.
 - **Resilient loading:** Leaflet loads from unpkg, falling back to jsDelivr and then cdnjs. Offline, the map says it needs a connection instead of showing a grey box.
 - **Live position:** GPS comes from `expo-location`, and a pulsing blue dot follows the user. The ◎ button centres on you and ⤢ shows all places.
 - **Mobile:** the map runs inside a WebView.
@@ -500,6 +504,9 @@ Colors come straight from the Figma variables (Design System › Semantic color 
 ## Changelog
 
 The latest changes are listed first. Full details, including what AI did, are in [`AI_DISCLOSURE_LOG.md`](AI_DISCLOSURE_LOG.md).
+
+- **A clearer map.** Every pin has a category icon and a name label, tapping it shows the price and Google Maps directions, verified businesses (stays, food, tours, transport) are on the map too, and filter chips choose what to show. The location bar moved to the bottom so it no longer covers the zoom buttons. The Pujada Bay pin now sits on the bay itself.
+- **Admins can edit every price and pin tourists see.** Destinations open for editing when tapped (entrance fee, verified label, map pin). Businesses have **✏️ Prices & pin** for prices, services and products. Pins can be pasted from Google Maps.
 
 - **Sign-in lockout for every role.** 5 wrong passwords lock the account for 5 minutes (repeat locks: 15, then 30 minutes). The sign-in screen shows a countdown, and admins can unlock an account early. See [Sign-in security](#sign-in-security).
 - **Professional animations.** Buttons and cards spring when pressed, lists slide in one after another, the sign-in card shakes on a wrong password, and Kiko shows typing dots. Reduce Motion is respected.

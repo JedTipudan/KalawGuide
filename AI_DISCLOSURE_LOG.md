@@ -1034,6 +1034,33 @@ AI tool: Claude Code (Anthropic). The user asked for: (1) a sign-in limit for ad
 
 **Shipped:** committed to `main` as 85bfde4 and pushed (Vercel redeploys the website from it). The phone app needs a new APK (`eas build`) to get the lockout and animations; no new native modules were added.
 
+## Clearer Map, Exact Pins and Admin Price Editing (2026-12-07)
+
+AI tool: Claude Code (Anthropic). The user showed the website map: pins in places with nothing visible, and no names. They asked for exact pins for every tourist spot (checked against Google), a better Map tab, and for the admin to be able to edit all prices tourists see (for example, Sleeping Dinosaur's fee).
+
+**Finding the positions:** Google Maps can't be read by the AI tools used here. Each place was looked up in OpenStreetMap (Nominatim) and Wikipedia. Results:
+- Most seeded pins already matched OpenStreetMap: Dahican Beach, Menzi, Subangan, Pujada Island, the public market, Cape San Agustin, Aliwagwag Falls, Pangyan Falls (in Lupon), and the Mount Hamiguitan summit.
+- **Pujada Bay** was moved to Wikipedia's point for the bay (6.89139, 126.22722). The old point was the middle of OpenStreetMap's bounding box, out at sea.
+- **Not confirmed:** Sleeping Dinosaur (OSM gives only an approximate locality point in Mamali, not the viewing deck) and Waniban Island (not in OSM; Wikipedia calls it "Uanivan"). The OSM detail search (Overpass) was down or rate-limited.
+- Because of these gaps, admins can now set any pin exactly from Google Maps (below).
+- Why the screenshot looked empty: pins had no names, and Pujada Bay and Pujada Island are water or a small island at that zoom, so they looked like dots on nothing.
+
+**Map** (`components/map/mapHtml.ts`, `realMapHtml.ts`, `features/map/mapPlaces.ts` (new), `app/(tourist)/map.tsx`)
+- Teardrop pins with the category icon and colour, and a permanent name label. Business labels only show when zoomed in.
+- Popups show the price (entrance fee or "From ₱…", labelled verified or estimate), **View details**, and **Directions ↗** to Google Maps.
+- The map now also shows verified businesses, with filter chips (All, Tourist spots, Stay, Food, Tours, Transport) and counts.
+- The "Finding your location…" bar moved to the bottom, because it covered the zoom buttons.
+- The same pins, popups and labels are used with MapTiler, and the same popups and icon pins with Google Maps.
+
+**Admin editing**
+- `app/(admin)/(tabs)/destinations.tsx` (also the website's Destination Management): the Edit form existed but nothing opened it. Tapping a destination now opens it with every field filled in: entrance fee (validated), verified label, details and the **map pin**. Fee and pin changes are written to the Activity Logs.
+- `components/admin/PinLocationField.tsx` (new) and `utils/coordinates.ts` (new): paste coordinates copied from Google Maps, a full Google Maps link (`@lat,lng`, `!3d…!4d…`, `?q=`), or degrees-minutes-seconds. Short `maps.app.goo.gl` links are refused with instructions. Pins outside Davao Oriental get a warning (to catch swapped latitude and longitude). **Check on Google Maps ↗** opens the pin.
+- `components/admin/BusinessPriceEditor.tsx` and `services/admin/priceAdmin.ts` (new): **✏️ Prices & pin** on every business (website and phone admin). It edits published prices, services and products, toggles verified or estimate, adds and removes prices, and sets the business pin. Changes are live at once and logged.
+- An admin-edited estimate gets its own note, so the demo-content refresh can't overwrite it. Demo business pins are only refreshed if nobody has edited the business.
+- `database/seeds`: Pujada Bay moved. The demo-content version check now includes this fix, so the shared online database gets it once.
+
+**Checks:** new tests cover the Google link and coordinate parser, admin price editing (including the refresh not overwriting an edit), map places and filters, and map pages: valid JavaScript for all three engines, labels, and escaped popup text. `npx jest`: 244/244 passed. `npx tsc --noEmit` passed. No ESLint errors in the new files. The remaining errors in the edited admin screens (setState in an effect) were already there. `npx expo export --platform web` built successfully. **Not checked in a browser or on a phone** (running a local server was blocked in this session).
+
 ---
 
 ## Last Updated
@@ -1081,3 +1108,4 @@ Fix: Google reply lost on the website /sign-in rewrite (2026-11-25).
 Offline-first phone app (synced copy + outbox) and assistant actions (2026-11-25).
 AI Document Check for admin verification (2026-11-27).
 Sign-in lockout, animations, smarter assistant and document fact checks (2026-12-07).
+Clearer map with labelled pins, exact pins from Google Maps, admin price editing (2026-12-07).

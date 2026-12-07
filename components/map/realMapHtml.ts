@@ -10,7 +10,7 @@
 // If a key is missing, wrong or not allowed for this origin, the page sends {type:'fallback'} and
 // LiveMap switches to the keyless map — the app never shows a broken map.
 
-import type { MapMarker, MapTheme } from './mapHtml';
+import { MAP_JS_HELPERS, mapCss, type MapMarker, type MapTheme } from './mapHtml';
 
 const esc = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
@@ -25,13 +25,11 @@ ${headExtra}
     background:${theme.surface};color:${theme.text};font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;}
   .kg-btn.on{background:${theme.primary};color:#fff}
   #locate{bottom:36px} #fit{bottom:84px;font-size:16px} #sat{bottom:132px} #tilt{bottom:180px;font-size:13px;font-weight:700}
-  .pin{width:18px;height:18px;border-radius:50%;background:${theme.primary};border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4);cursor:pointer}
-  .pin.focus{width:24px;height:24px}
+  ${mapCss(theme)}
+  .kg-mk{display:flex;align-items:center;gap:4px;cursor:pointer}
+  .kg-mk .kg-label{margin-top:-18px}
   .me{width:16px;height:16px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 0 rgba(37,99,235,.6);animation:p 2s infinite;}
   @keyframes p{0%{box-shadow:0 0 0 0 rgba(37,99,235,.6)}70%{box-shadow:0 0 0 14px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}
-  .kg-pop{font:14px/1.4 system-ui,sans-serif;color:#1F2937}
-  .kg-pop b{display:block}
-  .kg-pop a{color:${theme.primary};font-weight:600;cursor:pointer}
   #offline{display:none;position:absolute;inset:0;z-index:2000;align-items:center;justify-content:center;text-align:center;
     padding:24px;font:15px/1.5 system-ui,sans-serif;color:${theme.text};background:${theme.surface}}
 </style>`;
@@ -49,10 +47,7 @@ function send(o){
 var fellBack=false;
 function fallback(reason){if(fellBack)return;fellBack=true;send({type:'fallback',reason:reason});}
 function offline(){var o=document.getElementById('offline');o.style.display='flex';o.onclick=function(){location.reload();};}
-function popupHtml(m){
-  return '<div class="kg-pop"><b>'+m.name.replace(/</g,'&lt;')+'</b>'+(m.subtitle?m.subtitle.replace(/</g,'&lt;')+'<br>':'')
-    +(focusId?'':'<a data-id="'+m.id+'">View details ›</a>')+'</div>';
-}
+${MAP_JS_HELPERS}
 function wireLink(root,m){var a=root&&root.querySelector('a[data-id]');if(a)a.onclick=function(){send({type:'open',id:m.id});};}
 var pending=null;
 window.setUser=function(lat,lng,acc){pending=[lat,lng,acc];};
@@ -104,10 +99,11 @@ function start(){
   });
   var bounds=new maplibregl.LngLatBounds();
   markers.forEach(function(m){
-    var el=document.createElement('div');el.className='pin'+(m.id===focusId?' focus':'');
-    var pop=new maplibregl.Popup({offset:14,closeButton:false}).setHTML(popupHtml(m));
+    var el=document.createElement('div');el.className='kg-mk';
+    el.innerHTML=pinHtml(m,'${theme.primary}',m.id===focusId)+'<span class="kg-label'+(m.minor?' minor':'')+'">'+escHtml(m.name)+'</span>';
+    var pop=new maplibregl.Popup({offset:[0,-34],closeButton:false}).setHTML(popupHtml(m));
     pop.on('open',function(){wireLink(pop.getElement(),m);});
-    new maplibregl.Marker({element:el}).setLngLat([m.lng,m.lat]).setPopup(pop).addTo(map);
+    new maplibregl.Marker({element:el,anchor:'bottom-left',offset:[-15,0]}).setLngLat([m.lng,m.lat]).setPopup(pop).addTo(map);
     popups[m.id]=pop;bounds.extend([m.lng,m.lat]);
   });
   function fitAll(){
@@ -117,6 +113,8 @@ function start(){
     else if(markers.length===1){map.jumpTo({center:[markers[0].lng,markers[0].lat],zoom:14});}
   }
   fitAll();
+  function zoomClass(){var z=map.getZoom(),el=map.getContainer();el.classList.toggle('z-far',z<11);el.classList.toggle('z-mid',z>=11&&z<14);}
+  map.on('zoomend',zoomClass);zoomClass();
   // Safety net: tiles that never arrive (blocked network, broken WebView) must not leave a blank map.
   var watchdog=setTimeout(function(){if(!map.loaded())fallback('maptiler-timeout');},20000);
   map.on('load',function(){
@@ -172,7 +170,8 @@ function initMap(){
   });
   markers.forEach(function(m){
     var p=new google.maps.Marker({position:{lat:m.lat,lng:m.lng},map:map,title:m.name,
-      icon:{path:google.maps.SymbolPath.CIRCLE,scale:m.id===focusId?11:8,fillColor:'${theme.primary}',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
+      label:m.icon?{text:m.icon,fontSize:'13px'}:undefined,
+      icon:{path:google.maps.SymbolPath.CIRCLE,scale:m.id===focusId?14:11,fillColor:m.color||'${theme.primary}',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
     p.addListener('click',function(){open(m);});
     pins[m.id]=p;bounds.extend(p.getPosition());
   });

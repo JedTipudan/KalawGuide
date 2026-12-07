@@ -55,6 +55,49 @@ export interface MapMarker {
   lat: number;
   lng: number;
   subtitle?: string;
+  /** Emoji drawn inside the pin (category). */
+  icon?: string;
+  /** Pin colour; defaults to the theme's primary colour. */
+  color?: string;
+  /** Extra popup line, e.g. "Entrance ₱100 / person (verified)". */
+  info?: string;
+  /** Businesses get their name label only when zoomed in, so the map isn't crowded. */
+  minor?: boolean;
+}
+
+/** Shared popup + pin helpers (plain JS, injected into every map page). */
+export const MAP_JS_HELPERS = `
+function escHtml(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function dirUrl(m){return 'https://www.google.com/maps/dir/?api=1&destination='+m.lat+','+m.lng;}
+function popupHtml(m){
+  return '<div class="kg-pop"><b>'+(m.icon?escHtml(m.icon)+' ':'')+escHtml(m.name)+'</b>'
+    +(m.subtitle?'<span class="kg-sub">'+escHtml(m.subtitle)+'</span>':'')
+    +(m.info?'<span class="kg-info">'+escHtml(m.info)+'</span>':'')
+    +'<span class="kg-links">'+(focusId?'':'<a data-id="'+escHtml(m.id)+'">View details ›</a>')
+    +'<a href="'+dirUrl(m)+'" target="_blank" rel="noopener">Directions ↗</a></span></div>';
+}
+function pinHtml(m,primary,focused){
+  return '<div class="kg-pin'+(focused?' focus':'')+'" style="background:'+escHtml(m.color||primary)+'"><span>'+escHtml(m.icon||'📍')+'</span></div>';
+}`;
+
+/** Pin, label and popup styles shared by every map page. */
+export function mapCss(theme: MapTheme): string {
+  return `
+  .kg-pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;
+    box-shadow:0 2px 6px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .kg-pin span{transform:rotate(45deg);font-size:14px;line-height:1}
+  .kg-pin.focus{width:38px;height:38px}.kg-pin.focus span{font-size:18px}
+  .kg-label{background:${theme.surface};color:${theme.text};border:0;border-radius:8px;padding:2px 7px;
+    font:600 12px/1.3 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap}
+  .kg-label:before{display:none}
+  .z-far .kg-label{display:none}
+  .z-mid .kg-label.minor{display:none}
+  .kg-pop{font:14px/1.4 system-ui,sans-serif;color:#1F2937;min-width:170px}
+  .kg-pop b{display:block;font-size:15px;margin-bottom:2px}
+  .kg-pop .kg-sub{display:block;color:#4B5563}
+  .kg-pop .kg-info{display:block;margin-top:4px;font-weight:600;color:#065F46}
+  .kg-pop .kg-links{display:flex;gap:14px;margin-top:8px}
+  .kg-pop a{color:${theme.primary};font-weight:600;cursor:pointer;text-decoration:none}`;
 }
 
 export interface MapTheme {
@@ -127,9 +170,8 @@ export function buildFreeMapHtml(markers: MapMarker[], theme: MapTheme, focusId?
   #sat.on{background:${theme.primary};color:#fff}
   .me{width:16px;height:16px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 0 rgba(37,99,235,.6);animation:p 2s infinite;}
   @keyframes p{0%{box-shadow:0 0 0 0 rgba(37,99,235,.6)}70%{box-shadow:0 0 0 14px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}
-  .leaflet-popup-content{font:14px/1.4 system-ui,sans-serif;margin:10px 12px}
-  .leaflet-popup-content b{display:block}
-  .leaflet-popup-content a{color:${theme.primary};font-weight:600;cursor:pointer}
+  .leaflet-popup-content{margin:10px 12px}
+  ${mapCss(theme)}
   #offline{display:none;position:absolute;inset:0;z-index:2000;align-items:center;justify-content:center;text-align:center;
     padding:24px;font:15px/1.5 system-ui,sans-serif;color:${theme.text};background:${theme.surface}}
 </style>
@@ -149,6 +191,7 @@ function loadLeaflet(i){
   document.head.appendChild(js);
 }
 var markers=${data}, focusId=${JSON.stringify(focusId ?? null)};
+${MAP_JS_HELPERS}
 function send(o){
   if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify(o));}
   else if(window.parent!==window){window.parent.postMessage({kgmap:o},'*');}
@@ -186,13 +229,17 @@ satBtn.onclick=function(){
 };
 group=L.featureGroup().addTo(map);
 markers.forEach(function(m){
-  var focused=m.id===focusId;
-  var c=L.circleMarker([m.lat,m.lng],{radius:focused?11:8,color:'#fff',weight:2,fillColor:'${theme.primary}',fillOpacity:1}).addTo(group);
-  var html='<b>'+m.name.replace(/</g,'&lt;')+'</b>'+(m.subtitle?m.subtitle.replace(/</g,'&lt;')+'<br>':'')+(focusId?'':'<a data-id="'+m.id+'">View details ›</a>');
-  c.bindPopup(html);
+  var focused=m.id===focusId, s=focused?38:30, tip=Math.round(s/2+s/Math.SQRT2);
+  var c=L.marker([m.lat,m.lng],{icon:L.divIcon({className:'',html:pinHtml(m,'${theme.primary}',focused),iconSize:[s,s],iconAnchor:[s/2,tip],popupAnchor:[0,-tip+4],tooltipAnchor:[s/2,-s/2]}),
+    title:m.name,riseOnHover:true,zIndexOffset:m.minor?0:500}).addTo(group);
+  // Name labels: always for tourist spots, only when zoomed in for businesses (see zoom classes below).
+  c.bindTooltip(escHtml(m.name),{permanent:true,direction:'right',className:'kg-label'+(m.minor?' minor':''),opacity:1});
+  c.bindPopup(popupHtml(m));
   c.on('popupopen',function(e){var a=e.popup.getElement().querySelector('a[data-id]');if(a)a.onclick=function(){send({type:'open',id:m.id});};});
   if(focused)setTimeout(function(){c.openPopup();},300);
 });
+function zoomClass(){var z=map.getZoom(),el=map.getContainer();el.classList.toggle('z-far',z<11);el.classList.toggle('z-mid',z>=11&&z<14);}
+map.on('zoomend',zoomClass);
 function fitAll(){
   var f=markers.filter(function(m){return m.id===focusId;})[0];
   if(f){map.setView([f.lat,f.lng],14);}
@@ -200,6 +247,7 @@ function fitAll(){
   else{map.setView([6.9497,126.2167],12);}
 }
 fitAll();
+zoomClass();
 window.setUser=function(lat,lng,acc){
   last=[lat,lng];
   if(!me){

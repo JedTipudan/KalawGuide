@@ -14,8 +14,15 @@ import { logActivity } from '../../../services/admin/activityLog';
 import { generateId, now } from '../../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows } from '../../../constants/tokens';
 import { categoryEmoji } from '../../../utils/categoryIcon';
+import { PinLocationField } from '../../../components/admin/PinLocationField';
+import { PressableScale } from '../../../components/motion/PressableScale';
+import type { LatLng } from '../../../utils/coordinates';
 
-interface DestRow { id: string; name: string; location: string; category_name: string; is_featured: number; is_active: number; estimated_fee: number | null; fee_verified: number; }
+interface DestRow {
+  id: string; name: string; description: string; location: string; category_id: string; category_name: string;
+  is_featured: number; is_active: number; estimated_fee: number | null; fee_verified: number;
+  latitude: number | null; longitude: number | null;
+}
 interface CatRow { id: string; name: string; icon: string; }
 
 export default function AdminDestinationsScreen() {
@@ -32,6 +39,7 @@ export default function AdminDestinationsScreen() {
   const [estimatedFee, setEstimatedFee] = useState('');
   const [feeVerified, setFeeVerified] = useState(false);
   const [isFeatured, setIsFeatured] = useState(false);
+  const [pin, setPin] = useState<LatLng | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const shadow = isDark ? Shadows.dark.sm : Shadows.light.sm;
@@ -42,8 +50,8 @@ export default function AdminDestinationsScreen() {
     setCategories(cats);
     if (cats.length > 0 && !categoryId) setCategoryId(cats[0].id);
     const rows = await db.getAllAsync<DestRow>(`
-      SELECT d.id, d.name, d.location, d.is_featured, d.is_active, d.estimated_fee, d.fee_verified,
-             c.name as category_name
+      SELECT d.id, d.name, d.description, d.location, d.category_id, d.is_featured, d.is_active,
+             d.estimated_fee, d.fee_verified, d.latitude, d.longitude, c.name as category_name
       FROM destinations d LEFT JOIN destination_categories c ON d.category_id = c.id
       ORDER BY d.is_featured DESC, d.name ASC
     `);
@@ -54,7 +62,17 @@ export default function AdminDestinationsScreen() {
 
   function openAdd() {
     setEditing(null); setName(''); setDescription(''); setLocation('');
-    setEstimatedFee(''); setFeeVerified(false); setIsFeatured(false);
+    setEstimatedFee(''); setFeeVerified(false); setIsFeatured(false); setPin(null);
+    setErrors({}); setModalVisible(true);
+  }
+
+  /** Tap a destination to edit everything tourists see: fee, verified label, details and map pin. */
+  function openEdit(d: DestRow) {
+    setEditing(d); setName(d.name); setDescription(d.description); setLocation(d.location);
+    if (d.category_id) setCategoryId(d.category_id);
+    setEstimatedFee(d.estimated_fee === null ? '' : String(d.estimated_fee));
+    setFeeVerified(d.fee_verified === 1); setIsFeatured(d.is_featured === 1);
+    setPin(d.latitude !== null && d.longitude !== null ? { lat: d.latitude, lng: d.longitude } : null);
     setErrors({}); setModalVisible(true);
   }
 
@@ -63,28 +81,37 @@ export default function AdminDestinationsScreen() {
     if (!name.trim()) e.name = 'Name is required.';
     if (!location.trim()) e.location = 'Location is required.';
     if (!description.trim()) e.description = 'Description is required.';
+    const feeText = estimatedFee.replace(/[₱,\s]/g, '');
+    if (feeText && (!Number.isFinite(Number(feeText)) || Number(feeText) < 0)) e.fee = 'Enter a valid fee, or leave it blank if free.';
     setErrors(e);
     if (Object.keys(e).length > 0) return;
     setSaving(true);
     try {
       const db = await getDatabase();
-      const fee = estimatedFee.trim() ? Number(estimatedFee) : null;
+      const feeText = estimatedFee.replace(/[₱,\s]/g, '');
+      const fee = feeText ? Number(feeText) : null;
       if (editing) {
         await db.runAsync(
           `UPDATE destinations SET name=?, description=?, location=?, category_id=?,
-           estimated_fee=?, fee_verified=?, is_featured=?, updated_at=? WHERE id=?`,
+           estimated_fee=?, fee_verified=?, is_featured=?, latitude=?, longitude=?, updated_at=? WHERE id=?`,
           [name.trim(), description.trim(), location.trim(), categoryId,
-           fee, feeVerified ? 1 : 0, isFeatured ? 1 : 0, now(), editing.id]
+           fee, feeVerified ? 1 : 0, isFeatured ? 1 : 0, pin?.lat ?? null, pin?.lng ?? null, now(), editing.id]
         );
-        await logActivity({ userId: user?.id ?? null, action: 'destination_updated', entityType: 'destination', entityId: editing.id, entityName: name.trim() });
+        const changes = [
+          editing.estimated_fee !== fee || (editing.fee_verified === 1) !== feeVerified
+            ? `fee ${fee === null ? 'free/none' : `₱${fee}`} (${feeVerified ? 'verified' : 'estimate'})` : '',
+          editing.latitude !== (pin?.lat ?? null) || editing.longitude !== (pin?.lng ?? null)
+            ? `pin ${pin ? `${pin.lat}, ${pin.lng}` : 'removed'}` : '',
+        ].filter(Boolean).join(' · ');
+        await logActivity({ userId: user?.id ?? null, action: 'destination_updated', entityType: 'destination', entityId: editing.id, entityName: name.trim(), details: changes || undefined });
       } else {
         const newId = generateId();
         await db.runAsync(
           `INSERT INTO destinations (id, name, description, category_id, location, estimated_fee,
-           fee_verified, is_featured, is_active, image_urls, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, '[]', ?, ?)`,
+           fee_verified, is_featured, is_active, latitude, longitude, image_urls, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, '[]', ?, ?)`,
           [newId, name.trim(), description.trim(), categoryId, location.trim(),
-           fee, feeVerified ? 1 : 0, isFeatured ? 1 : 0, now(), now()]
+           fee, feeVerified ? 1 : 0, isFeatured ? 1 : 0, pin?.lat ?? null, pin?.lng ?? null, now(), now()]
         );
         await logActivity({ userId: user?.id ?? null, action: 'destination_created', entityType: 'destination', entityId: newId, entityName: name.trim() });
       }
@@ -115,9 +142,19 @@ export default function AdminDestinationsScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <Text style={[styles.tip, { color: colors.muted }]}>Tap a destination to edit its entrance fee, details or map pin.</Text>
+        }
         renderItem={({ item }) => (
           <View style={[styles.card, { backgroundColor: colors.surface, ...shadow }]}>
-            <View style={styles.cardBody}>
+            <PressableScale
+              outerStyle={styles.cardBody}
+              style={styles.cardBodyInner}
+              pressedScale={0.98}
+              onPress={() => openEdit(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${item.name}`}
+            >
               <View style={styles.cardTop}>
                 <Text style={[styles.destName, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 {item.is_featured === 1 && (
@@ -127,12 +164,15 @@ export default function AdminDestinationsScreen() {
                 )}
               </View>
               <Text style={[styles.destMeta, { color: colors.muted }]}>{item.category_name} · {item.location}</Text>
-              {item.estimated_fee !== null && (
-                <Text style={[styles.destFee, { color: colors.muted }]}>
-                  ₱{item.estimated_fee} {item.fee_verified ? '✅ verified' : '(estimate)'}
+              <Text style={[styles.destFee, { color: colors.muted }]}>
+                {item.estimated_fee === null ? 'Fee not set' : `₱${item.estimated_fee}`} {item.estimated_fee !== null && (item.fee_verified ? '✅ verified' : '(estimate)')}
+                {'  ·  '}
+                <Text style={{ color: item.latitude === null ? colors.warning : colors.muted }}>
+                  {item.latitude === null ? '⚠ no map pin' : '📍 pin set'}
                 </Text>
-              )}
-            </View>
+              </Text>
+              <Text style={[styles.editHint, { color: colors.primary }]}>Edit ›</Text>
+            </PressableScale>
             <View style={styles.cardActions}>
               <Switch
                 value={item.is_active === 1}
@@ -158,7 +198,7 @@ export default function AdminDestinationsScreen() {
               <KalawInput label="Name *" placeholder="Destination name" value={name} onChangeText={setName} error={errors.name} />
               <KalawInput label="Description *" placeholder="Describe this destination" value={description} onChangeText={setDescription} multiline numberOfLines={3} error={errors.description} />
               <KalawInput label="Location *" placeholder="e.g. Mati City, Davao Oriental" value={location} onChangeText={setLocation} error={errors.location} />
-              <KalawInput label="Estimated Fee (₱)" placeholder="Leave blank if free" value={estimatedFee} onChangeText={setEstimatedFee} keyboardType="decimal-pad" />
+              <KalawInput label="Entrance Fee (₱)" placeholder="Leave blank if free" value={estimatedFee} onChangeText={setEstimatedFee} keyboardType="decimal-pad" error={errors.fee} hint="Shown to tourists on the destination page, in budgets and in Kalaw Assistance." />
 
               <Text style={[styles.fieldLabel, { color: colors.text }]}>Category</Text>
               <View style={styles.catGrid}>
@@ -182,6 +222,8 @@ export default function AdminDestinationsScreen() {
                 <Switch value={isFeatured} onValueChange={setIsFeatured} trackColor={{ false: colors.border, true: colors.primary + '80' }} thumbColor={isFeatured ? colors.primary : colors.muted} />
               </View>
 
+              <PinLocationField value={pin} onChange={setPin} />
+
               <KalawButton label={editing ? 'Save Changes' : 'Add Destination'} onPress={handleSave} loading={saving} fullWidth size="lg" />
             </ScrollView>
           </KeyboardAvoidingView>
@@ -199,7 +241,10 @@ const styles = StyleSheet.create({
   addBtnText: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.body, fontWeight: Typography.weight.semiBold },
   list: { padding: Spacing.base, gap: Spacing.md, paddingBottom: 100 },
   card: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.md, padding: Spacing.base, gap: Spacing.md },
-  cardBody: { flex: 1, gap: Spacing.xs },
+  cardBody: { flex: 1 },
+  cardBodyInner: { gap: Spacing.xs },
+  editHint: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.label, fontWeight: Typography.weight.semiBold },
+  tip: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.label, marginBottom: Spacing.xs },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
   destName: { fontFamily: Typography.fontFamilyBody, fontSize: Typography.size.bodyLg, fontWeight: Typography.weight.semiBold, flex: 1 },
   featuredBadge: { paddingHorizontal: Spacing.sm, paddingVertical: 2, borderRadius: Radius.sm },

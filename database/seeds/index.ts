@@ -82,7 +82,7 @@ async function seedBase(db: SQLiteDatabase, needsAdmin: boolean, needsSeed: bool
       const dests: [string, string, string, string, number, number, number, number, number][] = [
         [generateId(),'Dahican Beach','A pristine white-sand beach in Mati City, famous for surfing and skimboarding. Beachfront resorts charge a consumable entrance.',catIds[0],6.9243,126.2809,100,0,1],
         [generateId(),'Cape San Agustin','A scenic cape at the southeastern tip of Mindanao offering stunning ocean views.',catIds[1],6.2693,126.1930,0,0,1],
-        [generateId(),'Pujada Bay','A protected bay with crystal-clear waters and diverse marine life.',catIds[0],6.8537,126.2418,0,0,1],
+        [generateId(),'Pujada Bay','A protected bay with crystal-clear waters and diverse marine life.',catIds[0],6.89139,126.22722,0,0,1],
         [generateId(),'Mount Hamiguitan Range','A UNESCO World Heritage Site and wildlife sanctuary.',catIds[3],6.7400,126.1819,500,0,1],
         [generateId(),'Aliwagwag Falls','A spectacular series of cascading waterfalls in Cateel.',catIds[1],7.7405,126.3015,50,0,0],
         [generateId(),'Mati City Public Market','The central market offering fresh local produce and seafood.',catIds[4],6.9568,126.2075,0,0,0],
