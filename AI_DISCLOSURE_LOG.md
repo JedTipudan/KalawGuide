@@ -1105,6 +1105,18 @@ AI tool: Claude Code (Anthropic). The team removed transportation expenses from 
 
 **Shipped:** committed to `main` as aab20b1 and pushed (Vercel redeploys the website from it). Android APK build started on EAS (`preview` profile, build 1741c44d-ed3b-4758-b8c5-dc5c48e8d248); no new native modules.
 
+## Waniban Island Pin Moved onto the Real Islet (2026-12-07)
+
+AI tool: Claude Code (Anthropic). The user said their instructor laughed because an island's pin showed only water, and asked for real data for the area.
+
+- **Sources checked (read by an AI web-fetch agent):** OpenStreetMap Nominatim finds "Waniban" as an islet (way 69706191) centred at **6.8322894, 126.2740039** (bounding box 6.8308–6.8337 N, 126.2732–126.2749 E). Wikidata Q31831408 "Uanivan Island" gives 6.83222, 126.27417, and GeoNames 1680501 "Uanivan Island" gives 6°49′56″ N, 126°16′27″ E. Wikipedia's Pujada Bay article puts Uanivan Island on the east side of the bay, which fits. That Waniban and Uanivan are the same island is inferred from the spelling and the matching coordinates; no source states it directly.
+- **Cause:** the seeded pin (6.8700, 126.2050) was an unverified guess in open water, about 8.6 km from the islet. The previous map update had already listed Waniban as "not confirmed".
+- **Pujada Island was checked and is correct:** the app's pin (6.7877, 126.2676) matches OpenStreetMap's island centre (way 62182758).
+- **Not changed:** the Pujada Bay pin is on water because it marks the bay itself (Wikipedia's point for the bay).
+- **Fix** (`database/seeds/demoContent.ts`): new installs use the islet's position; existing installs and the shared online database are moved on the next launch only if the pin is still at an old seeded position, so an admin's own pin is kept. The demo-content version check includes this fix. The description now says the islet is on the east side of the bay.
+- **Checks:** new test for the move (fresh install, old install, admin-edited pin). `npx jest`: 255/255 passed. `npx tsc --noEmit` passed. Not checked on a map in a browser.
+- **Not shipped yet:** committing and pushing were not permitted in this session; the user will push. The queued APK build from the Fair Fare Guide push does not include this fix.
+
 ---
 
 ## Last Updated
@@ -1154,3 +1166,4 @@ AI Document Check for admin verification (2026-11-27).
 Sign-in lockout, animations, smarter assistant and document fact checks (2026-12-07).
 Clearer map with labelled pins, exact pins from Google Maps, admin price editing (2026-12-07).
 Fair Fare Guide (official Mati tricycle fares) replaces transportation expenses (2026-12-07).
+Waniban Island pin moved from open water onto the real islet (2026-12-07).

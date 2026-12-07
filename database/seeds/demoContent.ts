@@ -175,7 +175,7 @@ const BUSINESSES: SeedBusiness[] = [
 // [name, description, category name, location, lat, lng, estimated fee, featured]
 const DESTINATIONS: [string, string, string, string, number, number, number, number][] = [
   ['Sleeping Dinosaur', 'A headland in Pujada Bay shaped like a resting dinosaur, best seen from the roadside viewing deck.', 'Nature', 'Mamali, Mati City', 6.8902, 126.1802, 10, 1],
-  ['Waniban Island', 'A small white-sand islet inside Pujada Bay, reached by boat, with clear water for swimming and snorkeling.', 'Beach', 'Pujada Bay, Mati City', 6.8700, 126.2050, 50, 1],
+  ['Waniban Island', 'A small white-sand islet on the east side of Pujada Bay, north-east of Pujada Island, reached by boat, with clear water for swimming and snorkeling.', 'Beach', 'Pujada Bay, Mati City', 6.83229, 126.27400, 50, 1],
   ['Pujada Island', 'An island at the mouth of Pujada Bay with fine sand and coral reefs, popular on island hopping tours.', 'Beach', 'Pujada, Mati City', 6.7877, 126.2676, 100, 0],
   ['Subangan Museum', 'The provincial museum of Davao Oriental, with exhibits on local culture, history and the Hamiguitan range.', 'Cultural', 'Dahican, Mati City', 6.9442, 126.2483, 50, 0],
   ['Menzi Beach Park & Campsite', 'A shady beachfront park on Pujada Bay with picnic huts and space to pitch a tent.', 'Beach', 'Dafila, Mati City', 6.9275, 126.2809, 50, 0],
@@ -197,6 +197,9 @@ const LOCATION_FIXES: [name: string, oldLat: number, lat: number, lng: number, l
   ['Mati City Public Market', 6.9500, 6.9568, 126.2075, 'Mati City, Davao Oriental'],
   ['Sleeping Dinosaur', 6.8990, 6.8902, 126.1802, 'Mamali, Mati City'],
   ['Waniban Island', 6.8870, 6.8700, 126.2050, 'Pujada Bay, Mati City'],
+  // v5: the real islet (OSM way 69706191; Wikidata Q31831408 / GeoNames 1680501 "Uanivan Island").
+  // The old point was open water in the middle of the bay, about 8.6 km away.
+  ['Waniban Island', 6.8700, 6.83229, 126.27400, 'Pujada Bay, Mati City'],
   ['Pujada Island', 6.8580, 6.7877, 126.2676, 'Pujada, Mati City'],
   ['Subangan Museum', 6.9470, 6.9442, 126.2483, 'Dahican, Mati City'],
   ['Menzi Beach Park & Campsite', 6.9330, 6.9275, 126.2809, 'Dafila, Mati City'],
@@ -220,7 +223,8 @@ export async function seedDemoContent(db: SQLiteDatabase, ts: string): Promise<v
   const done = await db.getFirstAsync<{ id: string }>(
     `SELECT id FROM businesses WHERE id = 'seed_biz_somewhere' AND ABS(latitude - 6.931) < 0.00001
        AND EXISTS (SELECT 1 FROM listing_prices WHERE id = 'seed_biz_dahicansurf_p3')
-       AND NOT EXISTS (SELECT 1 FROM destinations WHERE name = 'Pujada Bay' AND ABS(latitude - 6.8537) < 0.00001)`
+       AND NOT EXISTS (SELECT 1 FROM destinations WHERE name = 'Pujada Bay' AND ABS(latitude - 6.8537) < 0.00001)
+       AND NOT EXISTS (SELECT 1 FROM destinations WHERE name = 'Waniban Island' AND (ABS(latitude - 6.8700) < 0.00001 OR ABS(latitude - 6.8870) < 0.00001))`
   );
   if (done) return;
 

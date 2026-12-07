@@ -507,6 +507,8 @@ Colors come straight from the Figma variables (Design System › Semantic color 
 
 The latest changes are listed first. Full details, including what AI did, are in [`AI_DISCLOSURE_LOG.md`](AI_DISCLOSURE_LOG.md).
 
+- **Waniban Island is on the island now.** Its pin was in open water in the middle of Pujada Bay. It now sits on the real islet (6.83229, 126.27400, from OpenStreetMap, matching Wikidata and GeoNames "Uanivan Island"), north-east of Pujada Island. Existing phones and the shared database get the fix on their next launch, unless an admin already moved the pin by hand.
+
 - **Fair Fare Guide replaces transportation expenses.** Transportation was removed from the budget planner, saved budgets, the expense tracker and the assistant's trip estimates. In its place, the new **🛺 Fair Fare Guide** shows Mati City's official bao-bao and tricycle fares (Ordinance No. 527, s. 2022) offline, with a show-the-driver card, a distance estimate and tips against overcharging. Destination pages show the official fare, and Kalaw Assistance answers "How much is the bao-bao to Dahican Beach?" from the fare matrix. The demo tricycle listing (₱150 to Dahican), which disagreed with the official fare, was removed.
 
 - **Map detail in dark mode.** The map now uses the detailed street map in dark mode too, so roads, beaches and places show around each pin like on Google Maps. A destination's map opens closer (zoom 16).

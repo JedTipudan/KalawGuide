@@ -85,6 +85,20 @@ describe('demo seed v2 (Mati-based prices)', () => {
     expect(dahican!.estimated_fee).toBe(0); // verified by an admin → left alone
     expect(entrance!.amount).toBe(100);
   });
+
+  it('moves the Waniban Island pin from open water onto the real islet, unless an admin moved it', async () => {
+    const db = await getDatabase();
+    const pin = () => db.getFirstAsync<{ latitude: number; longitude: number }>("SELECT latitude, longitude FROM destinations WHERE name = 'Waniban Island'");
+    expect(await pin()).toEqual({ latitude: 6.83229, longitude: 126.274 }); // fresh install
+
+    await db.runAsync("UPDATE destinations SET latitude = 6.87, longitude = 126.205 WHERE name = 'Waniban Island'"); // old seed
+    await seedDemoContent(db, ts);
+    expect(await pin()).toEqual({ latitude: 6.83229, longitude: 126.274 });
+
+    await db.runAsync("UPDATE destinations SET latitude = 6.833, longitude = 126.275 WHERE name = 'Waniban Island'"); // admin's own pin
+    await seedDemoContent(db, ts);
+    expect(await pin()).toEqual({ latitude: 6.833, longitude: 126.275 });
+  });
 });
 
 describe('what is cheapest', () => {
