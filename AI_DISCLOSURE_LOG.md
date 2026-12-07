@@ -1063,6 +1063,14 @@ AI tool: Claude Code (Anthropic). The user showed the website map: pins in place
 
 **Shipped:** committed to `main` as 277be86 and pushed (Vercel redeploys the website from it). The phone app needs a new APK (`eas build`) for the new map and admin editors; no new native modules were added.
 
+## Detailed Map in Dark Mode (2026-12-07)
+
+AI tool: Claude Code (Anthropic). The user compared Cape San Agustin on Google Maps (pin at the tip of the cape) with the app's destination page, where the pin sat on a plain grey landmass with nothing around it.
+
+- **Cause:** in dark mode the keyless map used Esri's Dark Gray Canvas. That style draws a simplified coastline and almost no roads, beaches or place names in Davao Oriental, so a correct pin looked like it pointed at nothing. The saved coordinates (6.2693, 126.1930, from OpenStreetMap) were not changed; whether they match Google's pin exactly was not checked (Google Maps can't be read by the AI tools, and a Wikidata cross-check did not finish).
+- **Fix** (`components/map/mapHtml.ts`): dark mode now uses the detailed Esri World Street Map, like light mode. A single destination's map opens at zoom 16 instead of 14.
+- **Checks:** map tests updated (18/18 passed), `npx tsc --noEmit` passed. Not checked in a browser.
+
 ---
 
 ## Last Updated

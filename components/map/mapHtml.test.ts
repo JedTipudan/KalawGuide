@@ -81,10 +81,10 @@ describe('streetSources', () => {
     expect(urls[1]).toContain('openstreetmap');
   });
 
-  it('dark mode uses Esri Dark Gray with a label overlay', () => {
+  it('dark mode also uses the detailed street map (Dark Gray Canvas shows almost nothing in Davao Oriental)', () => {
     const [first] = streetSources(true, '');
-    expect(first.url).toContain('World_Dark_Gray_Base');
-    expect(first.overlay).toContain('World_Dark_Gray_Reference');
+    expect(first.url).toContain('World_Street_Map');
+    expect(first.overlay).toBeUndefined();
   });
 
   it('puts CARTO first only when a free CARTO key is configured', () => {

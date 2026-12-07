@@ -4,7 +4,10 @@
 //
 // The keyless map needs NO API KEY. Since 25 Sep 2026 CARTO's free tiles need a key (without one they show an
 // "API KEY REQUIRED" watermark), so the default map now uses keyless sources:
-//   1. Esri World Street Map (dark mode: Esri Dark Gray + labels) — loads in Expo Go, APKs and browsers.
+//   1. Esri World Street Map, in light and dark mode — loads in Expo Go, APKs and browsers. Dark mode used to
+//      use Esri Dark Gray Canvas, but that style draws a simplified coastline with almost no roads or places in
+//      Davao Oriental, so correct pins looked like they pointed at nothing. The detailed street map matches
+//      Google Maps much better.
 //   2. OpenStreetMap standard tiles — used automatically if Esri tiles fail to load.
 //   3. 🛰 button: Esri World Imagery (satellite) with place labels.
 // Optional: set EXPO_PUBLIC_CARTO_KEY (free from carto.com/basemaps/apikey) to use CARTO first instead.
@@ -35,9 +38,7 @@ export function streetSources(dark: boolean, cartoKey = CARTO_KEY): TileSource[]
       subdomains: 'abcd',
     });
   }
-  list.push(dark
-    ? { url: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, overlay: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, attribution: ESRI_ATTR, maxNativeZoom: 16 }
-    : { url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, attribution: ESRI_ATTR, maxNativeZoom: 19 });
+  list.push({ url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, attribution: ESRI_ATTR, maxNativeZoom: 19 });
   list.push(OSM);
   return list;
 }
@@ -242,7 +243,7 @@ function zoomClass(){var z=map.getZoom(),el=map.getContainer();el.classList.togg
 map.on('zoomend',zoomClass);
 function fitAll(){
   var f=markers.filter(function(m){return m.id===focusId;})[0];
-  if(f){map.setView([f.lat,f.lng],14);}
+  if(f){map.setView([f.lat,f.lng],16);}
   else if(markers.length){map.fitBounds(group.getBounds(),{padding:[30,30],maxZoom:13});}
   else{map.setView([6.9497,126.2167],12);}
 }

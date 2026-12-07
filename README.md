@@ -192,7 +192,7 @@ Signed-in tourists can ask Kalaw Assistance to **save** things, not just explain
 
   With both keys set, MapTiler wins unless `EXPO_PUBLIC_MAP_PROVIDER=google`. **If a key is missing or rejected**, the map page reports it and LiveMap redraws with the keyless map, so the map never breaks. In Expo Go the terminal prints `Map key problem (…)`.
 - **Keyless map (fallback):**
-- **What it is:** a [Leaflet](https://leafletjs.com) map with **keyless Esri World Street Map tiles**. If those fail it switches to OpenStreetMap on its own, and a 🛰 button shows Esri satellite imagery. It **needs no API key in Expo Go, the APK or the website**. It only needs internet for the tiles, plus location permission for the blue dot. The attribution stays visible.
+- **What it is:** a [Leaflet](https://leafletjs.com) map with **keyless Esri World Street Map tiles**, in light and dark mode. The Esri Dark Gray style was dropped because it shows almost no roads or places in Davao Oriental, so correct pins looked like they were on an empty grey shape. If those fail it switches to OpenStreetMap on its own, and a 🛰 button shows Esri satellite imagery. It **needs no API key in Expo Go, the APK or the website**. It only needs internet for the tiles, plus location permission for the blue dot. The attribution stays visible.
 - **Why not CARTO any more:** since 25 Sep 2026, CARTO tiles without a key show an "API KEY REQUIRED" watermark. If you prefer CARTO's style, set the optional `EXPO_PUBLIC_CARTO_KEY` (free at carto.com/basemaps/apikey). It's then tried first, with Esri as the fallback.
 - **Pins** are teardrop markers with the category icon (🌳 nature, 🌊 beach, 🏨 stay, 🍽 food, ⛵ tours, 🚌 transport) and a **name label**. Tourist-spot labels show from zoom 11; business labels show when you zoom in closer, so the map isn't crowded. Tapping a pin shows its price (entrance fee or "From ₱…", with *verified* or *estimate*), **View details** and **Directions ↗** (Google Maps).
 - **What's on the map:** tourist spots **and** verified businesses, with filter chips at the top: All, Tourist spots, Stay, Food, Tours, Transport (each with a count).
@@ -504,6 +504,8 @@ Colors come straight from the Figma variables (Design System › Semantic color 
 ## Changelog
 
 The latest changes are listed first. Full details, including what AI did, are in [`AI_DISCLOSURE_LOG.md`](AI_DISCLOSURE_LOG.md).
+
+- **Map detail in dark mode.** The map now uses the detailed street map in dark mode too, so roads, beaches and places show around each pin like on Google Maps. A destination's map opens closer (zoom 16).
 
 - **A clearer map.** Every pin has a category icon and a name label, tapping it shows the price and Google Maps directions, verified businesses (stays, food, tours, transport) are on the map too, and filter chips choose what to show. The location bar moved to the bottom so it no longer covers the zoom buttons. The Pujada Bay pin now sits on the bay itself.
 - **Admins can edit every price and pin tourists see.** Destinations open for editing when tapped (entrance fee, verified label, map pin). Businesses have **✏️ Prices & pin** for prices, services and products. Pins can be pasted from Google Maps.
