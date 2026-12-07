@@ -1061,6 +1061,8 @@ AI tool: Claude Code (Anthropic). The user showed the website map: pins in place
 
 **Checks:** new tests cover the Google link and coordinate parser, admin price editing (including the refresh not overwriting an edit), map places and filters, and map pages: valid JavaScript for all three engines, labels, and escaped popup text. `npx jest`: 244/244 passed. `npx tsc --noEmit` passed. No ESLint errors in the new files. The remaining errors in the edited admin screens (setState in an effect) were already there. `npx expo export --platform web` built successfully. **Not checked in a browser or on a phone** (running a local server was blocked in this session).
 
+**Shipped:** committed to `main` as 277be86 and pushed (Vercel redeploys the website from it). The phone app needs a new APK (`eas build`) for the new map and admin editors; no new native modules were added.
+
 ---
 
 ## Last Updated
