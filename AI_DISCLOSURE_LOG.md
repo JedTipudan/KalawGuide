@@ -1032,6 +1032,8 @@ AI tool: Claude Code (Anthropic). The user asked for: (1) a sign-in limit for ad
 
 **Checks:** new tests: `services/auth/loginLimiter.test.ts`, a lock made on one device blocking another device and an admin unlock (`database/remote/tursoDatabase.test.ts`), `features/assistant/understand.test.ts` (typos, follow-ups, 7 Filipino/Bisaya questions), cloud retry tests, `features/docCheck/factChecks.test.ts`. `npx jest`: 228/228 passed. `npx tsc --noEmit` passed. ESLint shows no errors in the new files. The remaining errors in edited screens (setState in an effect, an unescaped quote) were already there. `npx expo export --platform web` built successfully. **Not tried in a browser or on a phone** (running a local server was blocked in this session), and the document check was not tried against the live Gemini API.
 
+**Shipped:** committed to `main` as 85bfde4 and pushed (Vercel redeploys the website from it). The phone app needs a new APK (`eas build`) to get the lockout and animations; no new native modules were added.
+
 ---
 
 ## Last Updated
