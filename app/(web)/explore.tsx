@@ -12,6 +12,7 @@ import { rw } from '../../utils/responsive';
 import { placeImage } from '../../utils/placeImages';
 import { feeLabel } from '../../utils/priceLabel';
 import {
+  ALL_MATI_LOCATION,
   extractCategories,
   extractLocations,
   filterDestinations,
@@ -35,7 +36,7 @@ export default function WebExploreScreen() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(params.q ?? '');
   const [activeCategory, setActiveCategory] = useState(params.category ?? 'All');
-  const [activeLocation, setActiveLocation] = useState(params.location ?? 'All Locations');
+  const [activeLocation, setActiveLocation] = useState(params.location ?? ALL_MATI_LOCATION);
   const [addingId, setAddingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,12 +93,12 @@ export default function WebExploreScreen() {
   const hasActiveFilters =
     Boolean(search.trim()) ||
     activeCategory !== 'All' ||
-    activeLocation !== 'All Locations';
+    activeLocation !== ALL_MATI_LOCATION;
 
   function clearFilters() {
     setSearch('');
     setActiveCategory('All');
-    setActiveLocation('All Locations');
+    setActiveLocation(ALL_MATI_LOCATION);
   }
 
   async function addToMyTrips(dest: WebDestination) {
@@ -136,7 +137,7 @@ export default function WebExploreScreen() {
             <View style={styles.pageHeader}>
               <Text style={[styles.pageTitle, { color: colors.text }]}>Explore Destinations</Text>
               <Text style={[styles.pageSub, { color: colors.muted }]}>
-                Discover beaches, mountains, waterfalls, and cultural sites in Davao Oriental
+                Discover beaches, parks, viewpoints, and cultural sites in Mati City, Davao Oriental
               </Text>
             </View>
             <TouchableOpacity
@@ -196,7 +197,7 @@ export default function WebExploreScreen() {
 
             {locations.length > 1 && (
               <View style={styles.filterGroup}>
-                <Text style={[styles.filterLabel, { color: colors.muted }]}>Location</Text>
+                <Text style={[styles.filterLabel, { color: colors.muted }]}>Mati City Area</Text>
                 <View style={styles.categories}>
                   {locations.map(loc => {
                     const selected = activeLocation.toLowerCase() === loc.toLowerCase();

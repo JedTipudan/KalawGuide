@@ -15,6 +15,7 @@ import { FadeIn } from '../../../components/motion/FadeIn';
 import { PressableScale } from '../../../components/motion/PressableScale';
 import { staggerDelay } from '../../../components/motion/motion';
 import {
+  ALL_MATI_LOCATION,
   extractCategories,
   extractLocations,
   filterDestinations,
@@ -35,7 +36,7 @@ export default function ExploreScreen() {
   const [destinations, setDestinations] = useState<DestinationRow[]>([]);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
-  const [activeLocation, setActiveLocation] = useState('All Locations');
+  const [activeLocation, setActiveLocation] = useState(ALL_MATI_LOCATION);
   const [picker, setPicker] = useState<PickerKind>(null);
   const [loading, setLoading] = useState(true);
 
@@ -81,12 +82,12 @@ export default function ExploreScreen() {
   const hasActiveFilters =
     Boolean(search.trim()) ||
     activeCategory !== 'All' ||
-    activeLocation !== 'All Locations';
+    activeLocation !== ALL_MATI_LOCATION;
 
   function clearFilters() {
     setSearch('');
     setActiveCategory('All');
-    setActiveLocation('All Locations');
+    setActiveLocation(ALL_MATI_LOCATION);
   }
 
   const pickerOptions = picker === 'category' ? categories : locations;
@@ -110,7 +111,7 @@ export default function ExploreScreen() {
           {/* Title */}
           <Text style={[styles.title, { color: colors.text }]}>Explore destinations</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>
-            Discover Mati City and Davao Oriental, one experience at a time.
+            Discover Mati City, Davao Oriental, one experience at a time.
           </Text>
 
           {/* Search */}
@@ -147,17 +148,17 @@ export default function ExploreScreen() {
             style={[
               styles.filterBtn,
               {
-                backgroundColor: activeLocation !== 'All Locations' ? colors.primary + '15' : colors.surface,
-                borderColor: activeLocation !== 'All Locations' ? colors.primary : colors.border,
+                backgroundColor: activeLocation !== ALL_MATI_LOCATION ? colors.primary + '15' : colors.surface,
+                borderColor: activeLocation !== ALL_MATI_LOCATION ? colors.primary : colors.border,
               },
             ]}
             onPress={() => setPicker('location')}
             accessibilityRole="button"
-            accessibilityLabel="Filter by location"
+            accessibilityLabel="Filter by Mati City area"
             activeOpacity={0.8}
           >
-            <Text style={[styles.filterBtnText, { color: activeLocation !== 'All Locations' ? colors.primary : colors.text }]}>
-              Location: {activeLocation} ▾
+            <Text style={[styles.filterBtnText, { color: activeLocation !== ALL_MATI_LOCATION ? colors.primary : colors.text }]}>
+              Area: {activeLocation} ▾
             </Text>
           </TouchableOpacity>
 
@@ -270,7 +271,7 @@ export default function ExploreScreen() {
             onStartShouldSetResponder={() => true}
           >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              {picker === 'category' ? 'Filter by Category' : 'Filter by Location'}
+              {picker === 'category' ? 'Filter by Category' : 'Filter by Mati City Area'}
             </Text>
             <ScrollView style={styles.modalList}>
               {pickerOptions.map(option => {
