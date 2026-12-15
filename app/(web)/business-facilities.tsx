@@ -1,9 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { BusinessShell } from '../../components/web/BusinessShell';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
+import { BusinessVerificationStatus } from '../../types';
 import { generateId, now } from '../../utils/helpers';
 import { rw } from '../../utils/responsive';
 
@@ -31,7 +35,10 @@ const PRESET_FACILITIES = [
 export default function WebBusinessFacilitiesScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [bizId, setBizId] = useState<string | null>(null);
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [facilities, setFacilities] = useState<FacilityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [customName, setCustomName] = useState('');
@@ -43,9 +50,14 @@ export default function WebBusinessFacilitiesScreen() {
     setLoading(true);
     try {
       const db = await getDatabase();
-      const biz = await db.getFirstAsync<{ id: string }>('SELECT id FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]);
-      if (!biz) { setLoading(false); return; }
+      const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+        'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1',
+        [user.id]
+      );
+      if (!biz) { setBizId(null); setBizStatus('none'); setBizNote(null); setLoading(false); return; }
       setBizId(biz.id);
+      setBizStatus(biz.verification_status);
+      setBizNote(biz.verification_note ?? null);
       const rows = await db.getAllAsync<FacilityRow>(
         'SELECT id, name, icon FROM listing_facilities WHERE business_id = ? ORDER BY name', [biz.id]
       );
@@ -56,7 +68,7 @@ export default function WebBusinessFacilitiesScreen() {
   useEffect(() => { load(); }, [load]);
 
   async function addPreset(name: string, icon: string) {
-    if (!bizId) return;
+    if (!bizId || !isBusinessApproved(bizStatus)) return;
     if (facilities.some(f => f.name.toLowerCase() === name.toLowerCase())) {
       window.alert(`"${name}" is already in your facilities list.`);
       return;
@@ -70,7 +82,7 @@ export default function WebBusinessFacilitiesScreen() {
   }
 
   async function addCustom() {
-    if (!customName.trim() || !bizId) return;
+    if (!customName.trim() || !bizId || !isBusinessApproved(bizStatus)) return;
     setSaving(true);
     try {
       const db = await getDatabase();
@@ -84,6 +96,7 @@ export default function WebBusinessFacilitiesScreen() {
   }
 
   async function removeFacility(id: string, name: string) {
+    if (!isBusinessApproved(bizStatus)) return;
     if (!window.confirm(`Remove "${name}"?`)) return;
     const db = await getDatabase();
     await db.runAsync('DELETE FROM listing_facilities WHERE id = ?', [id]);
@@ -102,8 +115,13 @@ export default function WebBusinessFacilitiesScreen() {
 
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
-        ) : !bizId ? (
-          <View style={s.empty}><Text style={s.emptyIcon}>🏗</Text><Text style={[s.emptyText, { color: colors.muted }]}>Create your business profile first.</Text></View>
+        ) : !isBusinessApproved(bizStatus) ? (
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Facilities & Activities"
+            onGoToProfile={() => router.push('/(web)/business-profile' as any)}
+          />
         ) : (
           <>
             {/* Current facilities */}

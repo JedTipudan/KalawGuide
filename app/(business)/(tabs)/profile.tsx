@@ -1,17 +1,19 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   KeyboardAvoidingView, Platform, Alert, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
+import { useFocusEffect } from 'expo-router';
 import { pickImageAsDataUri } from '../../../utils/pickImage';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { KalawButton } from '../../../components/common/KalawButton';
 import { KalawInput } from '../../../components/common/KalawInput';
+import { FeedbackModal, FeedbackPopupState } from '../../../components/common/FeedbackModal';
 import { getDatabase } from '../../../database/migrations/init';
 import { logActivity } from '../../../services/admin/activityLog';
+import { validateBusinessProfileInput } from '../../../services/business/businessAccess';
 import { generateId, now } from '../../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows } from '../../../constants/tokens';
 
@@ -26,10 +28,10 @@ const CATEGORIES = [
 ];
 
 const DOCUMENT_TYPES = [
-  { value: 'business_permit', label: 'Business Permit', hint: 'Mayor\'s permit or DTI registration' },
+  { value: 'business_permit', label: 'Business Permit', hint: "Mayor's permit or DTI registration" },
   { value: 'bir_certificate', label: 'BIR Certificate', hint: 'Certificate of Registration from BIR' },
   { value: 'ownership_proof', label: 'Proof of Ownership', hint: 'Title, lease contract, or deed of sale' },
-  { value: 'valid_id', label: 'Valid Government ID', hint: 'Owner\'s government-issued ID' },
+  { value: 'valid_id', label: 'Valid Government ID', hint: "Owner's government-issued ID" },
   { value: 'other', label: 'Other Supporting Document', hint: 'Any other relevant document' },
 ];
 
@@ -42,10 +44,10 @@ interface DocRow {
 }
 
 const STATUS_CONFIG: Record<string, { color: string; icon: string; message: string }> = {
-  not_submitted: { color: '#64748B', icon: '📋', message: 'Not yet submitted for review.' },
-  pending: { color: '#F97316', icon: '⏳', message: 'Under review by administrator.' },
-  approved: { color: '#22C55E', icon: '✅', message: 'Approved — your listing is publicly visible.' },
-  rejected: { color: '#F97316', icon: '❌', message: 'Rejected — see note below and resubmit.' },
+  not_submitted: { color: '#64748B', icon: '📋', message: 'Not yet submitted for review. Admin approval is required before managing listings.' },
+  pending: { color: '#F97316', icon: '⏳', message: 'Under review by administrator. Business actions unlock after approval.' },
+  approved: { color: '#22C55E', icon: '✅', message: 'Approved — your listing is publicly visible and all business tools are unlocked.' },
+  rejected: { color: '#F97316', icon: '❌', message: 'Rejected — see note below, update your profile/documents, and resubmit.' },
   suspended: { color: '#F97316', icon: '⛔', message: 'Suspended by administrator.' },
 };
 
@@ -69,6 +71,7 @@ export default function BusinessProfileScreen() {
   const [verificationNote, setVerificationNote] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocRow[]>([]);
   const [uploadingType, setUploadingType] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackPopupState | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -98,22 +101,33 @@ export default function BusinessProfileScreen() {
     }
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
-
-  function validate() {
-    const e: Record<string, string> = {};
-    if (!name.trim()) e.name = 'Business name is required.';
-    if (!description.trim()) e.description = 'Description is required.';
-    if (!address.trim()) e.address = 'Address is required.';
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  }
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function handleSave() {
-    if (!validate() || !user) return;
+    if (!user) return;
+    const result = validateBusinessProfileInput({
+      name,
+      description,
+      address,
+      contactNumber,
+      email: emailVal,
+      website,
+    });
+    setErrors(result.errors);
+    if (!result.valid) {
+      setFeedback({
+        variant: 'error',
+        title: 'Please Check Your Input',
+        message: 'Fix the following fields before saving your business profile:',
+        bullets: result.messages,
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const db = await getDatabase();
+      let currentStatus = verificationStatus;
       if (bizId) {
         await db.runAsync(
           `UPDATE businesses SET name=?, description=?, category=?, address=?,
@@ -134,10 +148,27 @@ export default function BusinessProfileScreen() {
         );
         setBizId(id);
         setVerificationStatus('not_submitted');
+        currentStatus = 'not_submitted';
       }
-      Alert.alert('Saved', 'Business profile saved successfully.');
+
+      const nextStep =
+        currentStatus === 'approved'
+          ? 'Your business profile changes have been saved successfully.'
+          : currentStatus === 'pending'
+            ? 'Your business profile has been saved. Your application is still awaiting administrator approval.'
+            : 'Your business profile has been saved. Upload at least one ownership document below and tap "Submit for Verification" so an administrator can approve your account.';
+
+      setFeedback({
+        variant: 'success',
+        title: 'Profile Saved',
+        message: nextStep,
+      });
     } catch {
-      Alert.alert('Error', 'Could not save business profile.');
+      setFeedback({
+        variant: 'error',
+        title: 'Save Failed',
+        message: 'Could not save your business profile. Please try again.',
+      });
     } finally {
       setLoading(false);
     }
@@ -145,17 +176,26 @@ export default function BusinessProfileScreen() {
 
   async function pickDocument(docType: string, label: string) {
     if (!bizId) {
-      Alert.alert('Save first', 'Please save your business profile before uploading documents.');
+      setFeedback({
+        variant: 'info',
+        title: 'Save Profile First',
+        message: 'Please save your business profile before uploading ownership documents.',
+      });
       return;
     }
     setUploadingType(docType);
     try {
-      // Saved as a data: URI so the administrator can review it from any device.
       const asset = await pickImageAsDataUri({ quality: 0.4 });
-      if (asset === 'too_large') { Alert.alert('Photo too large', 'Please choose a smaller photo or crop it, then try again.'); return; }
+      if (asset === 'too_large') {
+        setFeedback({
+          variant: 'error',
+          title: 'Photo Too Large',
+          message: 'Please choose a smaller photo or crop it, then try again.',
+        });
+        return;
+      }
       if (!asset) return;
       const db = await getDatabase();
-      // Replace existing doc of same type
       await db.runAsync('DELETE FROM business_documents WHERE business_id = ? AND document_type = ?', [bizId, docType]);
       const docId = generateId();
       await db.runAsync(
@@ -163,8 +203,17 @@ export default function BusinessProfileScreen() {
         [docId, bizId, docType, label, asset.uri, asset.mimeType ?? 'image/jpeg', now()]
       );
       await load();
+      setFeedback({
+        variant: 'success',
+        title: 'Document Uploaded',
+        message: `${label} uploaded successfully.`,
+      });
     } catch {
-      Alert.alert('Error', 'Could not upload document.');
+      setFeedback({
+        variant: 'error',
+        title: 'Upload Failed',
+        message: 'Could not upload document. Please try again.',
+      });
     } finally {
       setUploadingType(null);
     }
@@ -182,9 +231,20 @@ export default function BusinessProfileScreen() {
   }
 
   async function handleSubmitVerification() {
-    if (!bizId) { Alert.alert('Save first', 'Please save your profile before submitting.'); return; }
+    if (!bizId) {
+      setFeedback({
+        variant: 'info',
+        title: 'Save Profile First',
+        message: 'Please save your business profile before submitting for verification.',
+      });
+      return;
+    }
     if (documents.length === 0) {
-      Alert.alert('Documents required', 'Please upload at least one ownership document before submitting for verification.');
+      setFeedback({
+        variant: 'error',
+        title: 'Documents Required',
+        message: 'Please upload at least one ownership document before submitting for administrator verification.',
+      });
       return;
     }
     setSubmitting(true);
@@ -197,9 +257,17 @@ export default function BusinessProfileScreen() {
       await logActivity({ userId: user?.id ?? null, action: 'submitted_for_approval', entityType: 'business', entityId: bizId, details: 'Submitted for admin review' });
       setVerificationStatus('pending');
       setVerificationNote(null);
-      Alert.alert('Submitted', 'Your business has been submitted for administrator review. You will be notified once reviewed.');
+      setFeedback({
+        variant: 'success',
+        title: 'Submitted for Verification',
+        message: 'Your business has been submitted for administrator review. Business management features will unlock once approved.',
+      });
     } catch {
-      Alert.alert('Error', 'Could not submit for verification.');
+      setFeedback({
+        variant: 'error',
+        title: 'Submission Failed',
+        message: 'Could not submit for verification. Please try again.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -213,7 +281,7 @@ export default function BusinessProfileScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={[styles.title, { color: colors.text }]}>Business Profile</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>
-            {bizId ? 'Update your business information.' : 'Create your business listing.'}
+            {bizId ? 'Update your business information.' : 'Create your business profile and submit it for admin approval.'}
           </Text>
 
           {/* Verification status banner */}
@@ -236,9 +304,9 @@ export default function BusinessProfileScreen() {
             <KalawInput label="Business Name *" placeholder="e.g. Dahican Surf Resort" value={name} onChangeText={setName} error={errors.name} />
             <KalawInput label="Description *" placeholder="Describe your business..." value={description} onChangeText={setDescription} multiline numberOfLines={4} error={errors.description} />
             <KalawInput label="Address *" placeholder="Street, Barangay, Mati City" value={address} onChangeText={setAddress} error={errors.address} />
-            <KalawInput label="Contact Number" placeholder="(087) 000-0000" value={contactNumber} onChangeText={setContactNumber} keyboardType="phone-pad" />
-            <KalawInput label="Email" placeholder="business@example.com" value={emailVal} onChangeText={setEmailVal} keyboardType="email-address" />
-            <KalawInput label="Website" placeholder="https://..." value={website} onChangeText={setWebsite} keyboardType="url" />
+            <KalawInput label="Contact Number" placeholder="(087) 000-0000" value={contactNumber} onChangeText={setContactNumber} keyboardType="phone-pad" error={errors.contactNumber} />
+            <KalawInput label="Email" placeholder="business@example.com" value={emailVal} onChangeText={setEmailVal} keyboardType="email-address" error={errors.email} />
+            <KalawInput label="Website" placeholder="https://..." value={website} onChangeText={setWebsite} keyboardType="url" error={errors.website} />
 
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Category</Text>
             <View style={styles.categoryGrid}>
@@ -318,11 +386,13 @@ export default function BusinessProfileScreen() {
 
           <View style={[styles.infoBanner, { backgroundColor: colors.subtle, borderColor: colors.border }]}>
             <Text style={[styles.infoText, { color: colors.muted }]}>
-              ℹ️ Your listing will only be publicly visible after an administrator reviews your documents and approves your business. This process helps protect tourists from fraudulent listings.
+              ℹ️ Your business must be approved by an administrator before you can add or manage listings, prices, products, services, facilities, or photos.
             </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <FeedbackModal feedback={feedback} onClose={() => setFeedback(null)} />
     </SafeAreaView>
   );
 }

@@ -1,23 +1,30 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { BackBar } from '../../components/common/BackBar';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { KalawButton } from '../../components/common/KalawButton';
 import { KalawInput } from '../../components/common/KalawInput';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
 import { generateId, now, formatCurrency } from '../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows } from '../../constants/tokens';
+import { BusinessVerificationStatus } from '../../types';
 
 interface ServiceRow { id: string; name: string; description: string | null; price: number; duration: string | null; is_available: number; }
 
 export default function BusinessServicesScreen() {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [bizId, setBizId] = useState<string | null>(null);
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<ServiceRow | null>(null);
@@ -32,9 +39,13 @@ export default function BusinessServicesScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     const db = await getDatabase();
-    const biz = await db.getFirstAsync<{ id: string }>('SELECT id FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]);
-    if (!biz) return;
+    const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+      'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
+    );
+    if (!biz) { setBizId(null); setBizStatus('none'); setBizNote(null); return; }
     setBizId(biz.id);
+    setBizStatus(biz.verification_status);
+    setBizNote(biz.verification_note ?? null);
     const rows = await db.getAllAsync<ServiceRow>(
       'SELECT id, name, description, price, duration, is_available FROM business_services WHERE business_id = ? ORDER BY name',
       [biz.id]
@@ -42,12 +53,13 @@ export default function BusinessServicesScreen() {
     setServices(rows);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   function openAdd() { setEditing(null); setName(''); setDescription(''); setPrice(''); setDuration(''); setErrors({}); setModalVisible(true); }
   function openEdit(s: ServiceRow) { setEditing(s); setName(s.name); setDescription(s.description ?? ''); setPrice(String(s.price)); setDuration(s.duration ?? ''); setErrors({}); setModalVisible(true); }
 
   async function handleSave() {
+    if (!isBusinessApproved(bizStatus)) return;
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = 'Name is required.';
     if (!price.trim() || isNaN(Number(price)) || Number(price) < 0) e.price = 'Enter a valid price.';
@@ -91,18 +103,21 @@ export default function BusinessServicesScreen() {
       <BackBar title="Services" fallback="/(business)/(tabs)/dashboard" />
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>Services</Text>
-        {bizId && (
+        {bizId && isBusinessApproved(bizStatus) && (
           <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.primary }]} onPress={openAdd}>
             <Text style={[styles.addBtnText, { color: colors.onPrimary }]}>+ Add</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      {!bizId ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>🛎</Text>
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No business profile yet</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.muted }]}>Create your business profile first.</Text>
+      {!isBusinessApproved(bizStatus) ? (
+        <View style={{ padding: Spacing.base }}>
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Services"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
         </View>
       ) : (
         <FlatList

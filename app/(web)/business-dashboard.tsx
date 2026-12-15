@@ -2,9 +2,11 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, RefreshControl, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { BusinessShell } from '../../components/web/BusinessShell';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
 import { BusinessVerificationStatus } from '../../types';
 import { rw } from '../../utils/responsive';
 
@@ -65,27 +67,14 @@ export default function WebBusinessDashboardScreen() {
         <Text {...rw('h2')} style={[s.pageTitle, { color: colors.text }]}>Your business, ready for what's next.</Text>
         <Text style={[s.pageSub, { color: colors.muted }]}>Manage your listing, prices, and requests from one place.</Text>
 
-        {/* Verification banner */}
-        {business && business.verification_status !== 'approved' && (
-          <View style={[s.verifyBanner, { backgroundColor: colors.warning + '15', borderColor: colors.warning + '40' }]}>
-            <Text style={[s.verifyBannerTitle, { color: colors.warning }]}>🟡 Your business is awaiting approval</Text>
-            <Text style={[s.verifyBannerSub, { color: colors.muted }]}>
-              Prepare your profile while an administrator reviews your information. Your listing stays unpublished until approved.
-            </Text>
-            <TouchableOpacity style={[s.verifyBtn, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={() => router.push('/(web)/business-profile' as any)}>
-              <Text style={[s.verifyBtnText, { color: colors.text }]}>View verification status</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {!business ? (
-          <View style={[s.setupCard, { backgroundColor: colors.surface }]}>
-            <Text style={[s.setupTitle, { color: colors.text }]}>Set Up Your Business</Text>
-            <Text style={[s.setupSub, { color: colors.muted }]}>Create your business profile, get it verified, and start reaching tourists.</Text>
-            <TouchableOpacity style={[s.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => router.push('/(web)/business-profile' as any)}>
-              <Text style={[s.primaryBtnText, { color: colors.onPrimary }]}>Create Business Profile</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Gate entire management dashboard until admin approves */}
+        {!business || !isBusinessApproved(business.verification_status) ? (
+          <ApprovalGateCard
+            status={business ? business.verification_status : 'none'}
+            note={business?.verification_note}
+            featureName="Business management"
+            onGoToProfile={() => router.push('/(web)/business-profile' as any)}
+          />
         ) : (
           <>
             {/* Stats */}

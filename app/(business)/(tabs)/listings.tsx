@@ -1,15 +1,18 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList,
   TouchableOpacity, Alert, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../contexts/AuthContext';
+import { ApprovalGateCard } from '../../../components/business/ApprovalGateCard';
 import { getDatabase } from '../../../database/migrations/init';
+import { isBusinessApproved } from '../../../services/business/businessAccess';
 import { now, generateId } from '../../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows, statusLabel } from '../../../constants/tokens';
+import { BusinessVerificationStatus } from '../../../types';
 
 interface BizRow {
   id: string; name: string; category: string; address: string;
@@ -43,7 +46,7 @@ export default function BusinessListingsScreen() {
     setListings(rows);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false); }
 
   async function submitForApproval(id: string) {
@@ -81,6 +84,16 @@ export default function BusinessListingsScreen() {
         </View>
       </View>
 
+      {!listings.some(l => isBusinessApproved(l.verification_status)) ? (
+        <View style={{ padding: Spacing.base }}>
+          <ApprovalGateCard
+            status={(listings[0]?.verification_status as BusinessVerificationStatus) ?? 'none'}
+            note={listings[0]?.verification_note}
+            featureName="My Listings"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
+        </View>
+      ) : (
       <FlatList
         data={listings}
         keyExtractor={item => item.id}
@@ -125,6 +138,7 @@ export default function BusinessListingsScreen() {
           );
         }}
       />
+      )}
     </SafeAreaView>
   );
 }

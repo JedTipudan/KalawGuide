@@ -1,9 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { BusinessShell } from '../../components/web/BusinessShell';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
+import { BusinessVerificationStatus } from '../../types';
 import { generateId, now, formatCurrency } from '../../utils/helpers';
 import { rw } from '../../utils/responsive';
 
@@ -15,7 +19,10 @@ type Tab = 'products' | 'services';
 export default function WebBusinessProductsScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [bizId, setBizId] = useState<string | null>(null);
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('products');
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
@@ -34,9 +41,14 @@ export default function WebBusinessProductsScreen() {
     setLoading(true);
     try {
       const db = await getDatabase();
-      const biz = await db.getFirstAsync<{ id: string }>('SELECT id FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]);
-      if (!biz) { setLoading(false); return; }
+      const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+        'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1',
+        [user.id]
+      );
+      if (!biz) { setBizId(null); setBizStatus('none'); setBizNote(null); setLoading(false); return; }
       setBizId(biz.id);
+      setBizStatus(biz.verification_status);
+      setBizNote(biz.verification_note ?? null);
       const [prods, svcs] = await Promise.all([
         db.getAllAsync<ProductRow>('SELECT id, name, description, price, is_available FROM business_products WHERE business_id = ? ORDER BY name', [biz.id]),
         db.getAllAsync<ServiceRow>('SELECT id, name, description, price, duration, is_available FROM business_services WHERE business_id = ? ORDER BY name', [biz.id]),
@@ -55,6 +67,7 @@ export default function WebBusinessProductsScreen() {
   }
 
   async function handleSave() {
+    if (!isBusinessApproved(bizStatus)) return;
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = 'Name is required.';
     if (!price.trim() || isNaN(Number(price)) || Number(price) < 0) e.price = 'Enter a valid price.';
@@ -88,6 +101,7 @@ export default function WebBusinessProductsScreen() {
   }
 
   async function handleDelete(id: string, type: Tab) {
+    if (!isBusinessApproved(bizStatus)) return;
     if (!window.confirm('Remove this item?')) return;
     const db = await getDatabase();
     if (type === 'products') {
@@ -100,6 +114,23 @@ export default function WebBusinessProductsScreen() {
   }
 
   const items = tab === 'products' ? products : services;
+  const approved = isBusinessApproved(bizStatus);
+
+  if (!loading && !approved) {
+    return (
+      <BusinessShell activeLabel="Products & Services">
+        <ScrollView {...rw('scpad')} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+          <Text {...rw('h2')} style={[s.pageTitle, { color: colors.text }]}>Products & Services</Text>
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Products & Services"
+            onGoToProfile={() => router.push('/(web)/business-profile' as any)}
+          />
+        </ScrollView>
+      </BusinessShell>
+    );
+  }
 
   return (
     <BusinessShell activeLabel="Products & Services">

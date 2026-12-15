@@ -1,42 +1,56 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { BackBar } from '../../components/common/BackBar';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import * as ImagePicker from 'expo-image-picker';
 import { pickImageAsDataUri } from '../../utils/pickImage';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
 import { now } from '../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows } from '../../constants/tokens';
+import { BusinessVerificationStatus } from '../../types';
 
 export default function OwnerPhotoGalleryScreen() {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [businessId, setBusinessId] = useState<string | null>(null);
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const shadow = isDark ? Shadows.dark.sm : Shadows.light.sm;
 
   const load = useCallback(async () => {
     if (!user) return;
     const db = await getDatabase();
-    const biz = await db.getFirstAsync<{ id: string; cover_image_url: string | null }>(
-      'SELECT id, cover_image_url FROM businesses WHERE owner_id = ? LIMIT 1',
+    const biz = await db.getFirstAsync<{ id: string; cover_image_url: string | null; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+      'SELECT id, cover_image_url, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1',
       [user.id]
     );
     if (biz) {
       setBusinessId(biz.id);
       setCoverImage(biz.cover_image_url);
+      setBizStatus(biz.verification_status);
+      setBizNote(biz.verification_note ?? null);
+    } else {
+      setBusinessId(null);
+      setBizStatus('none');
+      setBizNote(null);
     }
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false); }
 
   async function pickCoverImage() {
+    if (!isBusinessApproved(bizStatus)) return;
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       Alert.alert('Permission required', 'Allow access to your photo library to upload images.');
@@ -93,12 +107,13 @@ export default function OwnerPhotoGalleryScreen() {
           Add a cover photo for your business listing. Images are stored locally.
         </Text>
 
-        {!businessId ? (
-          <View style={[styles.noBizCard, { backgroundColor: colors.surface, ...shadow }]}>
-            <Text style={[styles.noBizText, { color: colors.muted }]}>
-              Create your business profile first before adding photos.
-            </Text>
-          </View>
+        {!isBusinessApproved(bizStatus) ? (
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Photo gallery"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
         ) : (
           <View style={styles.gallerySection}>
             <Text style={[styles.sectionLabel, { color: colors.text }]}>Cover Photo</Text>

@@ -1,17 +1,21 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   Alert, Modal, KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { KalawButton } from '../../../components/common/KalawButton';
 import { KalawInput } from '../../../components/common/KalawInput';
+import { ApprovalGateCard } from '../../../components/business/ApprovalGateCard';
 import { getDatabase } from '../../../database/migrations/init';
 import { logActivity } from '../../../services/admin/activityLog';
+import { isBusinessApproved } from '../../../services/business/businessAccess';
 import { generateId, now, formatCurrency } from '../../../utils/helpers';
 import { Typography, Spacing, Radius, Shadows } from '../../../constants/tokens';
+import { BusinessVerificationStatus } from '../../../types';
 
 interface PriceRow {
   id: string; business_id: string; title: string; amount: number;
@@ -36,8 +40,10 @@ const UNITS = ['per person', 'per cottage', 'per night', 'per day', 'per group',
 export default function BusinessPricesScreen() {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [bizId, setBizId] = useState<string | null>(null);
-  const [bizStatus, setBizStatus] = useState('not_submitted');
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [prices, setPrices] = useState<PriceRow[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<PriceRow | null>(null);
@@ -54,12 +60,13 @@ export default function BusinessPricesScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     const db = await getDatabase();
-    const biz = await db.getFirstAsync<{ id: string; verification_status: string }>(
-      'SELECT id, verification_status FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
+    const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+      'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
     );
-    if (!biz) return;
+    if (!biz) { setBizId(null); setBizStatus('none'); setBizNote(null); return; }
     setBizId(biz.id);
     setBizStatus(biz.verification_status);
+    setBizNote(biz.verification_note ?? null);
     const rows = await db.getAllAsync<PriceRow>(
       'SELECT * FROM listing_prices WHERE business_id = ? AND is_active = 1 ORDER BY category, title',
       [biz.id]
@@ -67,7 +74,7 @@ export default function BusinessPricesScreen() {
     setPrices(rows);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   function openAdd() {
     setEditing(null); setTitle(''); setAmount(''); setUnit('per person');
@@ -82,6 +89,7 @@ export default function BusinessPricesScreen() {
   }
 
   async function handleSave() {
+    if (!isBusinessApproved(bizStatus)) return;
     const e: Record<string, string> = {};
     if (!title.trim()) e.title = 'Title is required.';
     if (!amount.trim() || isNaN(Number(amount)) || Number(amount) < 0) e.amount = 'Enter a valid amount.';
@@ -137,18 +145,21 @@ export default function BusinessPricesScreen() {
           <Text style={[styles.title, { color: colors.text }]}>Price Management</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>Manage your establishment's prices</Text>
         </View>
-        {bizId && (
+        {bizId && isBusinessApproved(bizStatus) && (
           <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.primary }]} onPress={openAdd}>
             <Text style={[styles.addBtnText, { color: colors.onPrimary }]}>+ Add</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      {!bizId ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>💰</Text>
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No business profile yet</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.muted }]}>Create your business profile first.</Text>
+      {!isBusinessApproved(bizStatus) ? (
+        <View style={{ padding: Spacing.base }}>
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Price Management"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
         </View>
       ) : (
         <FlatList

@@ -1,18 +1,22 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList,
   TouchableOpacity, Alert, RefreshControl, Modal,
   KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { BackBar } from '../../components/common/BackBar';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
 import { generateId, now } from '../../utils/helpers';
 import { KalawButton } from '../../components/common/KalawButton';
 import { KalawInput } from '../../components/common/KalawInput';
 import { Typography, Spacing, Radius, Shadows } from '../../constants/tokens';
+import { BusinessVerificationStatus } from '../../types';
 
 const PRESET_FACILITIES = [
   { name: 'Swimming Pool', icon: '🏊' },
@@ -38,7 +42,10 @@ interface FacilityRow { id: string; name: string; icon: string | null; created_a
 export default function BusinessFacilitiesScreen() {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [businessId, setBusinessId] = useState<string | null>(null);
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [facilities, setFacilities] = useState<FacilityRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -50,11 +57,13 @@ export default function BusinessFacilitiesScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     const db = await getDatabase();
-    const biz = await db.getFirstAsync<{ id: string }>(
-      'SELECT id FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
+    const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+      'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
     );
-    if (!biz) return;
+    if (!biz) { setBusinessId(null); setBizStatus('none'); setBizNote(null); return; }
     setBusinessId(biz.id);
+    setBizStatus(biz.verification_status);
+    setBizNote(biz.verification_note ?? null);
     const rows = await db.getAllAsync<FacilityRow>(
       'SELECT id, name, icon, created_at FROM listing_facilities WHERE business_id = ? ORDER BY name',
       [biz.id]
@@ -62,11 +71,11 @@ export default function BusinessFacilitiesScreen() {
     setFacilities(rows);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false); }
 
   async function addPreset(name: string, icon: string) {
-    if (!businessId) return;
+    if (!businessId || !isBusinessApproved(bizStatus)) return;
     const exists = facilities.some(f => f.name.toLowerCase() === name.toLowerCase());
     if (exists) { Alert.alert('Already added', `"${name}" is already in your facilities list.`); return; }
     const db = await getDatabase();
@@ -78,7 +87,7 @@ export default function BusinessFacilitiesScreen() {
   }
 
   async function addCustom() {
-    if (!customName.trim() || !businessId) return;
+    if (!customName.trim() || !businessId || !isBusinessApproved(bizStatus)) return;
     setSaving(true);
     try {
       const db = await getDatabase();
@@ -118,19 +127,25 @@ export default function BusinessFacilitiesScreen() {
           <Text style={[styles.title, { color: colors.text }]}>Facilities & Activities</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>{facilities.length} added</Text>
         </View>
-        <TouchableOpacity
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}
-          onPress={() => setModalVisible(true)}
-          disabled={!businessId}
-        >
-          <Text style={[styles.addBtnText, { color: colors.onPrimary }]}>+ Custom</Text>
-        </TouchableOpacity>
+        {isBusinessApproved(bizStatus) && (
+          <TouchableOpacity
+            style={[styles.addBtn, { backgroundColor: colors.primary }]}
+            onPress={() => setModalVisible(true)}
+            disabled={!businessId}
+          >
+            <Text style={[styles.addBtnText, { color: colors.onPrimary }]}>+ Custom</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {!businessId ? (
-        <View style={styles.noBiz}>
-          <Text style={styles.noBizIcon}>🏪</Text>
-          <Text style={[styles.noBizText, { color: colors.muted }]}>Create your business profile first.</Text>
+      {!isBusinessApproved(bizStatus) ? (
+        <View style={{ padding: Spacing.base }}>
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Facilities & Activities"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}

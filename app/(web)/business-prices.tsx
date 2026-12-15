@@ -1,10 +1,14 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { BusinessShell } from '../../components/web/BusinessShell';
+import { ApprovalGateCard } from '../../components/business/ApprovalGateCard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
 import { logActivity } from '../../services/admin/activityLog';
+import { isBusinessApproved } from '../../services/business/businessAccess';
+import { BusinessVerificationStatus } from '../../types';
 import { generateId, now, formatCurrency } from '../../utils/helpers';
 import { rw } from '../../utils/responsive';
 
@@ -30,8 +34,10 @@ const UNITS = ['per person', 'per cottage', 'per night', 'per day', 'per group',
 export default function WebBusinessPricesScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const [bizId, setBizId] = useState<string | null>(null);
-  const [bizStatus, setBizStatus] = useState('not_submitted');
+  const [bizStatus, setBizStatus] = useState<BusinessVerificationStatus | 'none'>('none');
+  const [bizNote, setBizNote] = useState<string | null>(null);
   const [prices, setPrices] = useState<PriceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -50,12 +56,13 @@ export default function WebBusinessPricesScreen() {
     setLoading(true);
     try {
       const db = await getDatabase();
-      const biz = await db.getFirstAsync<{ id: string; verification_status: string }>(
-        'SELECT id, verification_status FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
+      const biz = await db.getFirstAsync<{ id: string; verification_status: BusinessVerificationStatus; verification_note: string | null }>(
+        'SELECT id, verification_status, verification_note FROM businesses WHERE owner_id = ? LIMIT 1', [user.id]
       );
-      if (!biz) { setLoading(false); return; }
+      if (!biz) { setBizId(null); setBizStatus('none'); setBizNote(null); setLoading(false); return; }
       setBizId(biz.id);
       setBizStatus(biz.verification_status);
+      setBizNote(biz.verification_note ?? null);
       const rows = await db.getAllAsync<PriceRow>(
         'SELECT id, title, amount, unit, category, description, conditions FROM listing_prices WHERE business_id = ? AND is_active = 1 ORDER BY category, title',
         [biz.id]
@@ -79,6 +86,7 @@ export default function WebBusinessPricesScreen() {
   }
 
   async function handleSave() {
+    if (!isBusinessApproved(bizStatus)) return;
     const e: Record<string, string> = {};
     if (!title.trim()) e.title = 'Title is required.';
     if (!amount.trim() || isNaN(Number(amount)) || Number(amount) < 0) e.amount = 'Enter a valid amount.';
@@ -114,11 +122,30 @@ export default function WebBusinessPricesScreen() {
   }
 
   async function handleDelete(id: string) {
+    if (!isBusinessApproved(bizStatus)) return;
     if (!window.confirm('Remove this price entry?')) return;
     const db = await getDatabase();
     await db.runAsync('UPDATE listing_prices SET is_active=0, updated_at=? WHERE id=?', [now(), id]);
     await logActivity({ userId: user?.id ?? null, action: 'price_removed', entityType: 'price', entityId: id });
     setPrices(prev => prev.filter(p => p.id !== id));
+  }
+
+  const approved = isBusinessApproved(bizStatus);
+
+  if (!loading && !approved) {
+    return (
+      <BusinessShell activeLabel="Price Management">
+        <ScrollView {...rw('scpad')} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+          <Text {...rw('h2')} style={[s.pageTitle, { color: colors.text }]}>Price Management</Text>
+          <ApprovalGateCard
+            status={bizStatus}
+            note={bizNote}
+            featureName="Price Management"
+            onGoToProfile={() => router.push('/(web)/business-profile' as any)}
+          />
+        </ScrollView>
+      </BusinessShell>
+    );
   }
 
   return (

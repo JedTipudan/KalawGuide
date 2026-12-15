@@ -1,14 +1,16 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
   TouchableOpacity, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { KalawButton } from '../../../components/common/KalawButton';
+import { ApprovalGateCard } from '../../../components/business/ApprovalGateCard';
 import { getDatabase } from '../../../database/migrations/init';
+import { isBusinessApproved } from '../../../services/business/businessAccess';
 import { Typography, Spacing, Radius, Shadows } from '../../../constants/tokens';
 import { BusinessVerificationStatus } from '../../../types';
 
@@ -64,7 +66,7 @@ export default function BusinessDashboard() {
     }
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function onRefresh() {
     setRefreshing(true);
@@ -101,21 +103,14 @@ export default function BusinessDashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* No business yet */}
-        {!business ? (
-          <View style={[styles.setupCard, { backgroundColor: colors.surface, ...shadow }]}>
-            <Text style={styles.setupIcon}>🏪</Text>
-            <Text style={[styles.setupTitle, { color: colors.text }]}>Set Up Your Business</Text>
-            <Text style={[styles.setupBody, { color: colors.muted }]}>
-              Create your business profile to start listing your establishment and reaching tourists in Mati City.
-            </Text>
-            <KalawButton
-              label="Create Business Profile"
-              onPress={() => router.push('/(business)/(tabs)/profile' as any)}
-              fullWidth
-              size="lg"
-            />
-          </View>
+        {/* Gate management tools until admin approves */}
+        {!business || !isBusinessApproved(business.verification_status) ? (
+          <ApprovalGateCard
+            status={business ? business.verification_status : 'none'}
+            note={business?.verification_note}
+            featureName="Business management"
+            onGoToProfile={() => router.push('/(business)/(tabs)/profile' as any)}
+          />
         ) : (
           <>
             {/* Business name + status */}

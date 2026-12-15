@@ -1,10 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Image, Platform } from 'react-native';
 import { BusinessShell } from '../../components/web/BusinessShell';
+import { FeedbackModal, FeedbackPopupState } from '../../components/common/FeedbackModal';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
 import { logActivity } from '../../services/admin/activityLog';
+import { isBusinessApproved, validateBusinessProfileInput } from '../../services/business/businessAccess';
 import { generateId, now } from '../../utils/helpers';
 import { rw } from '../../utils/responsive';
 
@@ -50,9 +52,12 @@ export default function WebBusinessProfileScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackPopupState | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingDocType, setPendingDocType] = useState<{ value: string; label: string } | null>(null);
+
+  const approved = isBusinessApproved(verificationStatus);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -79,39 +84,33 @@ export default function WebBusinessProfileScreen() {
     setInitializing(false);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
-
-  function validate() {
-    const e: Record<string, string> = {};
-    if (!name.trim()) e.name = 'Business name is required.';
-    if (!description.trim()) e.description = 'Description is required.';
-    if (!address.trim()) e.address = 'Address is required.';
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  }
-
-  async function ensureBizId(): Promise<string | null> {
-    if (bizId) return bizId;
-    if (!validate() || !user) return null;
-    setLoading(true);
-    try {
-      const db = await getDatabase();
-      const id = generateId();
-      await db.runAsync(
-        `INSERT INTO businesses (id, owner_id, name, description, category, address, contact_number, email, website, image_urls, verification_status, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 'not_submitted', 1, ?, ?)`,
-        [id, user.id, name.trim(), description.trim(), category, address.trim(), contactNumber.trim() || null, email.trim() || null, website.trim() || null, now(), now()]
-      );
-      setBizId(id);
-      return id;
-    } catch { window.alert('Could not save profile. Fill in required fields first.'); return null; }
-    finally { setLoading(false); }
-  }
+  useEffect(() => { void load(); }, [load]);
 
   async function handleSave() {
-    if (!validate() || !user) return;
+    if (!user) return;
+    const result = validateBusinessProfileInput({
+      name,
+      description,
+      address,
+      contactNumber,
+      email,
+      website,
+    });
+    setErrors(result.errors);
+    if (!result.valid) {
+      setFeedback({
+        variant: 'error',
+        title: 'Please Check Your Input',
+        message: 'Fix the following fields before saving your business profile:',
+        bullets: result.messages,
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const db = await getDatabase();
+      let currentStatus = verificationStatus;
       if (bizId) {
         await db.runAsync(
           `UPDATE businesses SET name=?, description=?, category=?, address=?, contact_number=?, email=?, website=?, updated_at=? WHERE id=?`,
@@ -123,19 +122,38 @@ export default function WebBusinessProfileScreen() {
           `INSERT INTO businesses (id, owner_id, name, description, category, address, contact_number, email, website, image_urls, verification_status, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 'not_submitted', 1, ?, ?)`,
           [id, user.id, name.trim(), description.trim(), category, address.trim(), contactNumber.trim() || null, email.trim() || null, website.trim() || null, now(), now()]
         );
-        setBizId(id); setVerificationStatus('not_submitted');
+        setBizId(id);
+        setVerificationStatus('not_submitted');
+        currentStatus = 'not_submitted';
       }
-      window.alert('Business profile saved successfully.');
       await load();
-    } catch { window.alert('Could not save business profile.'); }
-    finally { setLoading(false); }
+      const nextStep =
+        currentStatus === 'approved'
+          ? 'Your business profile changes have been saved successfully.'
+          : currentStatus === 'pending'
+            ? 'Your business profile has been saved. Your application is currently awaiting administrator approval.'
+            : 'Your business profile has been saved. Upload at least one ownership document below and click Submit for Verification. An administrator must approve your business before you can add or manage listings, products, services, prices, facilities, or photos.';
+
+      setFeedback({
+        variant: 'success',
+        title: 'Profile Saved',
+        message: nextStep,
+      });
+    } catch {
+      setFeedback({
+        variant: 'error',
+        title: 'Save Failed',
+        message: 'Could not save your business profile. Please try again.',
+      });
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!approved || !bizId) return;
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
-    const currentBizId = await ensureBizId();
-    if (!currentBizId) return;
     setPhotoUploading(true);
     try {
       const newUris = await Promise.all(files.map(file => new Promise<string>((resolve) => {
@@ -145,8 +163,13 @@ export default function WebBusinessProfileScreen() {
       })));
       const updated = [...photos, ...newUris];
       const db = await getDatabase();
-      await db.runAsync('UPDATE businesses SET image_urls=?, updated_at=? WHERE id=?', [JSON.stringify(updated), now(), currentBizId]);
+      await db.runAsync('UPDATE businesses SET image_urls=?, updated_at=? WHERE id=?', [JSON.stringify(updated), now(), bizId]);
       setPhotos(updated);
+      setFeedback({
+        variant: 'success',
+        title: 'Photos Added',
+        message: 'Your place photos have been saved.',
+      });
     } finally {
       setPhotoUploading(false);
       e.target.value = '';
@@ -154,7 +177,7 @@ export default function WebBusinessProfileScreen() {
   }
 
   async function removePhoto(index: number) {
-    if (!bizId) return;
+    if (!approved || !bizId) return;
     const updated = photos.filter((_, i) => i !== index);
     const db = await getDatabase();
     await db.runAsync('UPDATE businesses SET image_urls=?, updated_at=? WHERE id=?', [JSON.stringify(updated), now(), bizId]);
@@ -162,7 +185,14 @@ export default function WebBusinessProfileScreen() {
   }
 
   function triggerFileUpload(dt: { value: string; label: string }) {
-    if (!bizId) { window.alert('Please save your profile before uploading documents.'); return; }
+    if (!bizId) {
+      setFeedback({
+        variant: 'info',
+        title: 'Save Profile First',
+        message: 'Please save your business profile before uploading ownership documents.',
+      });
+      return;
+    }
     setPendingDocType(dt);
     if (fileInputRef.current) fileInputRef.current.click();
   }
@@ -170,16 +200,22 @@ export default function WebBusinessProfileScreen() {
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !pendingDocType || !bizId) return;
+    const docType = pendingDocType;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const uri = ev.target?.result as string;
       const db = await getDatabase();
-      await db.runAsync('DELETE FROM business_documents WHERE business_id = ? AND document_type = ?', [bizId, pendingDocType.value]);
+      await db.runAsync('DELETE FROM business_documents WHERE business_id = ? AND document_type = ?', [bizId, docType.value]);
       await db.runAsync(
         'INSERT INTO business_documents (id, business_id, document_type, label, uri, mime_type, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [generateId(), bizId, pendingDocType.value, pendingDocType.label, uri, file.type || 'image/jpeg', now()]
+        [generateId(), bizId, docType.value, docType.label, uri, file.type || 'image/jpeg', now()]
       );
       await load();
+      setFeedback({
+        variant: 'success',
+        title: 'Document Uploaded',
+        message: `${docType.label} uploaded successfully.`,
+      });
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -193,18 +229,43 @@ export default function WebBusinessProfileScreen() {
   }
 
   async function handleSubmitVerification() {
-    if (!bizId) { window.alert('Please save your profile before submitting.'); return; }
-    if (documents.length === 0) { window.alert('Please upload at least one ownership document before submitting for verification.'); return; }
-    if (!window.confirm('Submit your business for administrator review?')) return;
+    if (!bizId) {
+      setFeedback({
+        variant: 'info',
+        title: 'Save Profile First',
+        message: 'Please save your business profile before submitting for verification.',
+      });
+      return;
+    }
+    if (documents.length === 0) {
+      setFeedback({
+        variant: 'error',
+        title: 'Documents Required',
+        message: 'Please upload at least one ownership document before submitting for administrator verification.',
+      });
+      return;
+    }
     setSubmitting(true);
     try {
       const db = await getDatabase();
-      await db.runAsync("UPDATE businesses SET verification_status='pending', updated_at=? WHERE id=?", [now(), bizId]);
+      await db.runAsync("UPDATE businesses SET verification_status='pending', verification_note=NULL, updated_at=? WHERE id=?", [now(), bizId]);
       await logActivity({ userId: user?.id ?? null, action: 'submitted_for_approval', entityType: 'business', entityId: bizId, details: 'Submitted for admin review' });
       setVerificationStatus('pending');
-      window.alert('Your business has been submitted for administrator review.');
-    } catch { window.alert('Could not submit for verification.'); }
-    finally { setSubmitting(false); }
+      setVerificationNote(null);
+      setFeedback({
+        variant: 'success',
+        title: 'Submitted for Approval',
+        message: 'Your business has been submitted for administrator review. You will unlock Products & Services, Prices, Facilities, and Photos once approved.',
+      });
+    } catch {
+      setFeedback({
+        variant: 'error',
+        title: 'Submission Failed',
+        message: 'Could not submit for verification. Please try again.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const STATUS_COLOR: Record<string, string> = {
@@ -223,20 +284,23 @@ export default function WebBusinessProfileScreen() {
       <ScrollView {...rw('scpad')} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Text {...rw('h2')} style={[s.pageTitle, { color: colors.text }]}>Business Profile</Text>
         <Text style={[s.pageSub, { color: colors.muted }]}>
-          {bizId ? 'Update your business information.' : 'Create your business listing.'}
+          {bizId ? 'Update your business information.' : 'Create your business profile and submit it for administrator approval.'}
         </Text>
 
-        {verificationStatus !== 'not_submitted' && (
-          <View style={[s.statusBanner, {
-            backgroundColor: STATUS_COLOR[verificationStatus] + '15',
-            borderColor: STATUS_COLOR[verificationStatus] + '40',
-          }]}>
-            <Text style={[s.statusText, { color: STATUS_COLOR[verificationStatus] }]}>
-              Verification status: <Text style={{ fontWeight: '700' }}>{verificationStatus.replace('_', ' ')}</Text>
+        <View style={[s.statusBanner, {
+          backgroundColor: (STATUS_COLOR[verificationStatus] ?? colors.muted) + '15',
+          borderColor: (STATUS_COLOR[verificationStatus] ?? colors.muted) + '40',
+        }]}>
+          <Text style={[s.statusText, { color: STATUS_COLOR[verificationStatus] ?? colors.muted }]}>
+            Verification status: <Text style={{ fontWeight: '700' }}>{verificationStatus.replace('_', ' ')}</Text>
+          </Text>
+          {!approved && (
+            <Text style={[s.statusNote, { color: colors.muted }]}>
+              An administrator must approve your business before you can add or manage products, services, prices, facilities, or photos.
             </Text>
-            {!!verificationNote && <Text style={[s.statusNote, { color: colors.muted }]}>Note: {verificationNote}</Text>}
-          </View>
-        )}
+          )}
+          {!!verificationNote && <Text style={[s.statusNote, { color: colors.danger }]}>Admin note: {verificationNote}</Text>}
+        </View>
 
         {/* Business Information */}
         <View style={[s.formCard, { backgroundColor: colors.surface }]}>
@@ -263,20 +327,23 @@ export default function WebBusinessProfileScreen() {
               </View>
               <View style={[s.field, { flex: 1 }]}>
                 <Text style={[s.label, { color: colors.text }]}>Contact Number</Text>
-                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: errors.contactNumber ? colors.danger : colors.border }]}
                   placeholder="(087) 000-0000" placeholderTextColor={colors.muted} value={contactNumber} onChangeText={setContactNumber} />
+                {!!errors.contactNumber && <Text style={[s.error, { color: colors.danger }]}>{errors.contactNumber}</Text>}
               </View>
             </View>
             <View {...rw('cols')} style={s.twoCol}>
               <View style={[s.field, { flex: 1 }]}>
                 <Text style={[s.label, { color: colors.text }]}>Email</Text>
-                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: errors.email ? colors.danger : colors.border }]}
                   placeholder="business@example.com" placeholderTextColor={colors.muted} value={email} onChangeText={setEmail} />
+                {!!errors.email && <Text style={[s.error, { color: colors.danger }]}>{errors.email}</Text>}
               </View>
               <View style={[s.field, { flex: 1 }]}>
                 <Text style={[s.label, { color: colors.text }]}>Website</Text>
-                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+                <TextInput style={[s.input, { backgroundColor: colors.background, color: colors.text, borderColor: errors.website ? colors.danger : colors.border }]}
                   placeholder="https://..." placeholderTextColor={colors.muted} value={website} onChangeText={setWebsite} />
+                {!!errors.website && <Text style={[s.error, { color: colors.danger }]}>{errors.website}</Text>}
               </View>
             </View>
             <View style={s.field}>
@@ -299,38 +366,48 @@ export default function WebBusinessProfileScreen() {
           </View>
         </View>
 
-        {/* Place Photos */}
+        {/* Place Photos — locked until admin approves */}
         <View style={[s.formCard, { backgroundColor: colors.surface }]}>
           <Text style={[s.sectionTitle, { color: colors.text }]}>Place Photos</Text>
-          <Text style={[s.sectionSub, { color: colors.muted }]}>Upload photos of your resort, area, or place. These will appear on your public listing.</Text>
-          {Platform.OS === 'web' && (
-            <input
-              ref={photoInputRef as any}
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={handlePhotoChange as any}
-            />
-          )}
-          <View style={s.photoGrid}>
-            {photos.map((uri, i) => (
-              <View key={i} style={s.photoWrap}>
-                <Image source={{ uri }} style={s.photoThumb} resizeMode="cover" />
-                <TouchableOpacity style={s.photoRemove} onPress={() => removePhoto(i)}>
-                  <Text style={s.photoRemoveText}>✕</Text>
+          {!approved ? (
+            <View style={[s.docNote, { backgroundColor: colors.warning + '15', borderColor: colors.warning + '40' }]}>
+              <Text style={[s.infoText, { color: colors.warning }]}>
+                🔒 Place Photos are locked until an administrator approves your business.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={[s.sectionSub, { color: colors.muted }]}>Upload photos of your resort, area, or place. These will appear on your public listing.</Text>
+              {Platform.OS === 'web' && (
+                <input
+                  ref={photoInputRef as any}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={handlePhotoChange as any}
+                />
+              )}
+              <View style={s.photoGrid}>
+                {photos.map((uri, i) => (
+                  <View key={i} style={s.photoWrap}>
+                    <Image source={{ uri }} style={s.photoThumb} resizeMode="cover" />
+                    <TouchableOpacity style={s.photoRemove} onPress={() => removePhoto(i)}>
+                      <Text style={s.photoRemoveText}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                <TouchableOpacity
+                  style={[s.photoAdd, { borderColor: colors.border, backgroundColor: colors.background }]}
+                  onPress={() => { if (photoInputRef.current) photoInputRef.current.click(); }}
+                  disabled={photoUploading}
+                >
+                  <Text style={{ fontSize: 28, color: colors.muted }}>+</Text>
+                  <Text style={[s.photoAddText, { color: colors.muted }]}>{photoUploading ? 'Uploading…' : 'Add Photos'}</Text>
                 </TouchableOpacity>
               </View>
-            ))}
-            <TouchableOpacity
-              style={[s.photoAdd, { borderColor: colors.border, backgroundColor: colors.background }]}
-              onPress={() => { if (photoInputRef.current) photoInputRef.current.click(); }}
-              disabled={photoUploading}
-            >
-              <Text style={{ fontSize: 28, color: colors.muted }}>+</Text>
-              <Text style={[s.photoAddText, { color: colors.muted }]}>{photoUploading ? 'Uploading…' : 'Add Photos'}</Text>
-            </TouchableOpacity>
-          </View>
+            </>
+          )}
         </View>
 
         {/* Ownership Documents */}
@@ -389,10 +466,12 @@ export default function WebBusinessProfileScreen() {
 
         <View style={[s.infoBanner, { backgroundColor: colors.subtle, borderColor: colors.border }]}>
           <Text style={[s.infoText, { color: colors.muted }]}>
-            Your listing will only be publicly visible after administrator approval. This protects tourists from fraudulent listings.
+            Your business must be approved by an administrator before you can add or manage listings, products, services, prices, facilities, or photos.
           </Text>
         </View>
       </ScrollView>
+
+      <FeedbackModal feedback={feedback} onClose={() => setFeedback(null)} />
     </BusinessShell>
   );
 }

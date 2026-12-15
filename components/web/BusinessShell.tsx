@@ -4,7 +4,14 @@ import { useRouter, usePathname } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDatabase } from '../../database/migrations/init';
+import { isBusinessApproved } from '../../services/business/businessAccess';
 import { rw } from '../../utils/responsive';
+
+const APPROVAL_REQUIRED_LABELS = new Set([
+  'Products & Services',
+  'Price Management',
+  'Facilities & Activities',
+]);
 
 const SIDEBAR_LINKS = [
   { label: 'Dashboard', route: '/(web)/business-dashboard' },
@@ -41,8 +48,11 @@ export function BusinessShell({ children, activeLabel }: Props) {
       )
     ).then(row => {
       if (row) { setBizName(row.name); setBizStatus(row.verification_status); }
+      else { setBizName(null); setBizStatus('not_submitted'); }
     }).catch(() => {});
-  }, [user]);
+  }, [user, pathname]);
+
+  const approved = isBusinessApproved(bizStatus);
 
   const themeLabel = mode === 'light' ? '☀ Light' : mode === 'dark' ? '☾ Dark' : '◐ System';
   function cycleTheme() {
@@ -104,22 +114,30 @@ export function BusinessShell({ children, activeLabel }: Props) {
             </View>
           )}
 
-          {SIDEBAR_LINKS.map(link => (
-            <TouchableOpacity
-              key={link.label}
-              style={[s.item, compact && s.itemCompact, isActive(link) && { backgroundColor: isDark ? colors.border : colors.primary }]}
-              onPress={() => {
-                setMenuOpen(false);
-                if (!link.route) { signOut(); return; }
-                setSelected(link.label);
-                router.push(link.route as any);
-              }}
-            >
-              <Text style={[s.itemText, { color: isActive(link) ? (isDark ? colors.primary : colors.onPrimary) : colors.text }, isActive(link) && s.itemTextActive]}>
-                {link.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {SIDEBAR_LINKS.map(link => {
+            const locked = !approved && APPROVAL_REQUIRED_LABELS.has(link.label);
+            return (
+              <TouchableOpacity
+                key={link.label}
+                style={[
+                  s.item,
+                  compact && s.itemCompact,
+                  isActive(link) && { backgroundColor: isDark ? colors.border : colors.primary },
+                  locked && { opacity: 0.6 },
+                ]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  if (!link.route) { signOut(); return; }
+                  setSelected(link.label);
+                  router.push(link.route as any);
+                }}
+              >
+                <Text style={[s.itemText, { color: isActive(link) ? (isDark ? colors.primary : colors.onPrimary) : colors.text }, isActive(link) && s.itemTextActive]}>
+                  {locked ? `🔒 ${link.label}` : link.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
 
           {!compact && <Text style={[s.sidebarFooter, { color: colors.muted }]}>{'Only your business records\nare visible in this portal.'}</Text>}
         </View>
