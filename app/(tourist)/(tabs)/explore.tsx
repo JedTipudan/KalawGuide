@@ -1,57 +1,102 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Image,
-  TouchableOpacity, TextInput, ActivityIndicator,
+  TouchableOpacity, TextInput, ActivityIndicator, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { KalawAssistanceFAB } from '../../../components/assistant/KalawAssistanceFAB';
 import { getDatabase } from '../../../database/migrations/init';
 import { placeImage } from '../../../utils/placeImages';
 import { feeLabel } from '../../../utils/priceLabel';
-import { Typography, Spacing } from '../../../constants/tokens';
+import { Typography } from '../../../constants/tokens';
 import { FadeIn } from '../../../components/motion/FadeIn';
 import { PressableScale } from '../../../components/motion/PressableScale';
 import { staggerDelay } from '../../../components/motion/motion';
+import {
+  extractCategories,
+  extractLocations,
+  filterDestinations,
+} from '../../../features/explore/exploreFilter';
 
 interface DestinationRow {
   id: string; name: string; description: string;
   location: string; cover_image_url: string | null;
   estimated_fee: number | null; fee_verified: number;
-  category_name: string; category_color: string;
+  category_name: string | null; category_color: string | null;
 }
+
+type PickerKind = 'category' | 'location' | null;
 
 export default function ExploreScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const [destinations, setDestinations] = useState<DestinationRow[]>([]);
   const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [activeLocation, setActiveLocation] = useState('All Locations');
+  const [picker, setPicker] = useState<PickerKind>(null);
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     try {
       const db = await getDatabase();
-      let query = `
+      const rows = await db.getAllAsync<DestinationRow>(`
         SELECT d.id, d.name, d.description, d.location, d.cover_image_url,
                d.estimated_fee, d.fee_verified, c.name as category_name, c.color as category_color
         FROM destinations d
         LEFT JOIN destination_categories c ON d.category_id = c.id
         WHERE d.is_active = 1
-      `;
-      const params: string[] = [];
-      if (search.trim()) {
-        query += ' AND (d.name LIKE ? OR d.location LIKE ? OR d.description LIKE ?)';
-        const s = `%${search.trim()}%`;
-        params.push(s, s, s);
-      }
-      query += ' ORDER BY d.is_featured DESC, d.name ASC';
-      const rows = await db.getAllAsync<DestinationRow>(query, params);
+        ORDER BY d.is_featured DESC, d.name ASC
+      `);
       setDestinations(rows);
-    } catch (e) { /* silent */ } finally { setLoading(false); }
-  }, [search]);
+    } catch {
+      // silent
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useFocusEffect(useCallback(() => { void loadData(); }, [loadData]));
+
+  const filterable = useMemo(
+    () => destinations.map(d => ({ ...d, categoryName: d.category_name })),
+    [destinations]
+  );
+
+  const categories = useMemo(() => extractCategories(filterable), [filterable]);
+  const locations = useMemo(() => extractLocations(filterable), [filterable]);
+
+  const filtered = useMemo(
+    () =>
+      filterDestinations(filterable, {
+        search,
+        category: activeCategory,
+        location: activeLocation,
+      }),
+    [filterable, search, activeCategory, activeLocation]
+  );
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    activeCategory !== 'All' ||
+    activeLocation !== 'All Locations';
+
+  function clearFilters() {
+    setSearch('');
+    setActiveCategory('All');
+    setActiveLocation('All Locations');
+  }
+
+  const pickerOptions = picker === 'category' ? categories : locations;
+  const pickerSelected = picker === 'category' ? activeCategory : activeLocation;
+
+  function handlePick(option: string) {
+    if (picker === 'category') setActiveCategory(option);
+    else if (picker === 'location') setActiveLocation(option);
+    setPicker(null);
+  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, { backgroundColor: colors.background }]}>
@@ -73,56 +118,118 @@ export default function ExploreScreen() {
             <TextInput
               style={[styles.searchInput, { color: colors.text }]}
               placeholder="Search destinations or locations"
-              placeholderTextColor={colors.text}
+              placeholderTextColor={colors.muted}
               value={search}
               onChangeText={setSearch}
             />
           </View>
 
           {/* Filter buttons */}
-          <TouchableOpacity style={[styles.filterBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.filterBtnText, { color: colors.text }]}>Category: All ▾</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.filterBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.filterBtnText, { color: colors.text }]}>Location: Mati City ▾</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.filterBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.filterBtnText, { color: colors.text }]}>List view / Map view</Text>
+          <TouchableOpacity
+            style={[
+              styles.filterBtn,
+              {
+                backgroundColor: activeCategory !== 'All' ? colors.primary + '15' : colors.surface,
+                borderColor: activeCategory !== 'All' ? colors.primary : colors.border,
+              },
+            ]}
+            onPress={() => setPicker('category')}
+            accessibilityRole="button"
+            accessibilityLabel="Filter by category"
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterBtnText, { color: activeCategory !== 'All' ? colors.primary : colors.text }]}>
+              Category: {activeCategory} ▾
+            </Text>
           </TouchableOpacity>
 
+          <TouchableOpacity
+            style={[
+              styles.filterBtn,
+              {
+                backgroundColor: activeLocation !== 'All Locations' ? colors.primary + '15' : colors.surface,
+                borderColor: activeLocation !== 'All Locations' ? colors.primary : colors.border,
+              },
+            ]}
+            onPress={() => setPicker('location')}
+            accessibilityRole="button"
+            accessibilityLabel="Filter by location"
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterBtnText, { color: activeLocation !== 'All Locations' ? colors.primary : colors.text }]}>
+              Location: {activeLocation} ▾
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.filterBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={() => router.push('/(tourist)/map' as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Open map view"
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterBtnText, { color: colors.primary }]}>🗺 Open Map View</Text>
+          </TouchableOpacity>
+
+          {hasActiveFilters && (
+            <TouchableOpacity
+              style={[styles.clearFilterBtn, { borderColor: colors.border }]}
+              onPress={clearFilters}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.clearFilterText, { color: colors.primary }]}>✕ Clear filters</Text>
+            </TouchableOpacity>
+          )}
+
           {/* Section heading */}
-          <Text style={[styles.sectionHeading, { color: colors.text }]}>Explore the coast and beyond</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionHeading, { color: colors.text }]}>Explore the coast and beyond</Text>
+            <Text style={[styles.resultCount, { color: colors.muted }]}>
+              {filtered.length} destination{filtered.length !== 1 ? 's' : ''}
+            </Text>
+          </View>
 
           {/* Destination cards */}
           {loading ? (
             <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 32 }} />
-          ) : destinations.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-              <Text style={[styles.emptyText, { color: colors.muted }]}>No destinations found.</Text>
+              <Text style={[styles.emptyText, { color: colors.muted }]}>No destinations match your filters.</Text>
+              {hasActiveFilters && (
+                <TouchableOpacity
+                  style={[styles.resetBtn, { backgroundColor: colors.primary }]}
+                  onPress={clearFilters}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.resetBtnText, { color: colors.onPrimary }]}>Reset Filters</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
-            destinations.map((dest, i) => (
+            filtered.map((dest, i) => (
               <FadeIn key={dest.id} delay={staggerDelay(i)}>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel={dest.name}
-                pressedScale={0.98}
-                style={[styles.destCard, { backgroundColor: colors.surface }]}
-                onPress={() => router.push({ pathname: '/(tourist)/destination/[id]', params: { id: dest.id } } as any)}
-              >
-                <Image source={placeImage(dest.name, dest.cover_image_url, dest.category_name)} style={styles.destImage} resizeMode="cover" />
-                <View style={styles.destInfo}>
-                  <Text style={[styles.destRegion, { color: colors.accent }]}>MATI CITY · DAVAO ORIENTAL</Text>
-                  <Text style={[styles.destName, { color: colors.text }]}>{dest.name}</Text>
-                  <Text style={[styles.destDesc, { color: colors.muted }]} numberOfLines={1}>
-                    {dest.description}
-                  </Text>
-                  <Text style={[styles.destFee, { color: colors.primary, fontWeight: '700' }]}>
-                    {feeLabel(dest.estimated_fee, dest.fee_verified)}
-                  </Text>
-                  <Text style={[styles.destViewDetails, { color: colors.primary }]}>View Details  ↗</Text>
-                </View>
-              </PressableScale>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={dest.name}
+                  pressedScale={0.98}
+                  style={[styles.destCard, { backgroundColor: colors.surface }]}
+                  onPress={() => router.push({ pathname: '/(tourist)/destination/[id]', params: { id: dest.id } } as any)}
+                >
+                  <Image source={placeImage(dest.name, dest.cover_image_url, dest.category_name ?? undefined)} style={styles.destImage} resizeMode="cover" />
+                  <View style={styles.destInfo}>
+                    <Text style={[styles.destRegion, { color: colors.accent }]}>
+                      {(dest.category_name ? `${dest.category_name} · ` : '') + dest.location.toUpperCase()}
+                    </Text>
+                    <Text style={[styles.destName, { color: colors.text }]}>{dest.name}</Text>
+                    <Text style={[styles.destDesc, { color: colors.muted }]} numberOfLines={1}>
+                      {dest.description}
+                    </Text>
+                    <Text style={[styles.destFee, { color: colors.primary, fontWeight: '700' }]}>
+                      {feeLabel(dest.estimated_fee, dest.fee_verified)}
+                    </Text>
+                    <Text style={[styles.destViewDetails, { color: colors.primary }]}>View Details  ↗</Text>
+                  </View>
+                </PressableScale>
               </FadeIn>
             ))
           )}
@@ -135,16 +242,71 @@ export default function ExploreScreen() {
             </Text>
           </View>
 
-          {/* Load more */}
+          {/* Refresh */}
           <TouchableOpacity
             style={[styles.loadMoreBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
             onPress={loadData}
             activeOpacity={0.8}
           >
-            <Text style={[styles.loadMoreText, { color: colors.text }]}>Load more destinations</Text>
+            <Text style={[styles.loadMoreText, { color: colors.text }]}>Refresh destinations</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Filter Picker Modal */}
+      <Modal
+        visible={picker !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPicker(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setPicker(null)}
+        >
+          <View
+            style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onStartShouldSetResponder={() => true}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {picker === 'category' ? 'Filter by Category' : 'Filter by Location'}
+            </Text>
+            <ScrollView style={styles.modalList}>
+              {pickerOptions.map(option => {
+                const selected = pickerSelected.toLowerCase() === option.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.modalOption,
+                      {
+                        backgroundColor: selected ? colors.primary + '15' : 'transparent',
+                        borderBottomColor: colors.border,
+                      },
+                    ]}
+                    onPress={() => handlePick(option)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.modalOptionText, { color: selected ? colors.primary : colors.text }]}>
+                      {option}
+                    </Text>
+                    {selected && <Text style={[styles.modalCheck, { color: colors.primary }]}>✓</Text>}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.modalCloseBtn, { borderColor: colors.border }]}
+              onPress={() => setPicker(null)}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.modalCloseText, { color: colors.text }]}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <KalawAssistanceFAB />
     </SafeAreaView>
@@ -158,14 +320,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingVertical: 18,
   },
   navTitle: { fontFamily: Typography.fontFamilyBody, fontSize: 21, fontWeight: Typography.weight.bold },
-  menuIcon: { fontFamily: Typography.fontFamilyBody, fontSize: 22 },
   scroll: { paddingBottom: 100 },
-  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 72, gap: 20 },
+  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 72, gap: 16 },
   title: { fontFamily: Typography.fontFamilyBody, fontSize: 28, fontWeight: Typography.weight.bold },
-  subtitle: { fontFamily: Typography.fontFamilyBody, fontSize: 15, marginTop: -12 },
+  subtitle: { fontFamily: Typography.fontFamilyBody, fontSize: 15, marginTop: -8 },
   searchBar: {
     borderWidth: 1, borderRadius: 12,
-    paddingHorizontal: 16, paddingVertical: 18,
+    paddingHorizontal: 16, paddingVertical: 14,
   },
   searchInput: {
     fontFamily: Typography.fontFamilyBody, fontSize: 14,
@@ -176,15 +337,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 13,
   },
   filterBtnText: { fontFamily: Typography.fontFamilyBody, fontSize: 14, fontWeight: Typography.weight.semiBold },
-  sectionHeading: { fontFamily: Typography.fontFamilyBody, fontSize: 22, fontWeight: Typography.weight.bold },
+  clearFilterBtn: {
+    alignSelf: 'flex-start', borderWidth: 1, borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  clearFilterText: { fontFamily: Typography.fontFamilyBody, fontSize: 13, fontWeight: Typography.weight.semiBold },
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  sectionHeading: { fontFamily: Typography.fontFamilyBody, fontSize: 22, fontWeight: Typography.weight.bold, flex: 1 },
+  resultCount: { fontFamily: Typography.fontFamilyBody, fontSize: 13 },
   destCard: { borderRadius: 18, overflow: 'hidden', gap: 0 },
   destImage: { width: '100%', height: 200, borderRadius: 18 },
-  destImagePlaceholder: {
-    width: '100%', height: 200, borderRadius: 18,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  destImageEmoji: { fontSize: 48 },
-  destInfo: { paddingHorizontal: 18, paddingBottom: 20, paddingTop: 0, gap: 4 },
+  destInfo: { paddingHorizontal: 18, paddingBottom: 20, paddingTop: 12, gap: 4 },
   destRegion: { fontFamily: Typography.fontFamilyBody, fontSize: 11, fontWeight: Typography.weight.bold },
   destName: { fontFamily: Typography.fontFamilyBody, fontSize: 21, fontWeight: Typography.weight.bold },
   destDesc: { fontFamily: Typography.fontFamilyBody, fontSize: 14 },
@@ -199,6 +362,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadMoreText: { fontFamily: Typography.fontFamilyBody, fontSize: 14, fontWeight: Typography.weight.semiBold },
-  emptyCard: { borderRadius: 18, padding: 24, alignItems: 'center' },
-  emptyText: { fontFamily: Typography.fontFamilyBody, fontSize: 14 },
+  emptyCard: { borderRadius: 18, padding: 24, alignItems: 'center', gap: 12 },
+  emptyText: { fontFamily: Typography.fontFamilyBody, fontSize: 14, textAlign: 'center' },
+  resetBtn: { borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  resetBtnText: { fontFamily: Typography.fontFamilyBody, fontSize: 14, fontWeight: Typography.weight.semiBold },
+  modalBackdrop: {
+    flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center', alignItems: 'center', padding: 24,
+  },
+  modalCard: {
+    width: '100%', maxWidth: 380, maxHeight: '70%',
+    borderRadius: 18, borderWidth: 1, padding: 20, gap: 12,
+  },
+  modalTitle: { fontFamily: Typography.fontFamilyBody, fontSize: 18, fontWeight: Typography.weight.bold },
+  modalList: { flexGrow: 0 },
+  modalOption: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 13, paddingHorizontal: 12, borderRadius: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  modalOptionText: { fontFamily: Typography.fontFamilyBody, fontSize: 15, fontWeight: Typography.weight.medium },
+  modalCheck: { fontSize: 16, fontWeight: '700' },
+  modalCloseBtn: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center', marginTop: 4 },
+  modalCloseText: { fontFamily: Typography.fontFamilyBody, fontSize: 14, fontWeight: Typography.weight.semiBold },
 });
