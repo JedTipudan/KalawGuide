@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
   TouchableOpacity, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { KalawButton } from '../../components/common/KalawButton';
 import { KalawInput } from '../../components/common/KalawInput';
-import { getDatabase } from '../../database/migrations/init';
-import { generateId, now } from '../../utils/helpers';
+import {
+  createUserExpense,
+  getExpenseById,
+  updateUserExpense,
+} from '../../services/budget/expenseTrackerService';
 import { Typography, Spacing, Radius } from '../../constants/tokens';
 import { ExpenseCategory } from '../../types';
 
@@ -25,6 +28,8 @@ export default function AddExpenseScreen() {
   const { colors } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const isEditing = Boolean(id);
 
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -33,6 +38,24 @@ export default function AddExpenseScreen() {
   const [description, setDescription] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!id || !user) return;
+    let active = true;
+    getExpenseById(id, user.id)
+      .then(row => {
+        if (!active || !row) return;
+        setName(row.name);
+        setAmount(String(row.amount));
+        setCategory(row.category);
+        setDate(row.date);
+        setDescription(row.description ?? '');
+      })
+      .catch(e => console.error('load expense error:', e));
+    return () => {
+      active = false;
+    };
+  }, [id, user]);
 
   function validate() {
     const e: Record<string, string> = {};
@@ -47,15 +70,21 @@ export default function AddExpenseScreen() {
     if (!validate() || !user) return;
     setSaving(true);
     try {
-      const db = await getDatabase();
-      await db.runAsync(
-        `INSERT INTO expenses (id, user_id, name, amount, category, date, description, created_at, updated_at, sync_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'local_only')`,
-        [generateId(), user.id, name.trim(), Number(amount), category, date, description.trim() || null, now(), now()]
-      );
+      const payload = {
+        name: name.trim(),
+        amount: Number(amount),
+        category,
+        date: date.trim(),
+        description: description.trim() || null,
+      };
+      if (isEditing && id) {
+        await updateUserExpense(id, user.id, payload);
+      } else {
+        await createUserExpense(user.id, payload);
+      }
       router.back();
     } catch (e) {
-      console.error('add expense error:', e);
+      console.error('save expense error:', e);
     } finally {
       setSaving(false);
     }
@@ -69,8 +98,12 @@ export default function AddExpenseScreen() {
             <Text style={[styles.backText, { color: colors.primary }]}>← Back</Text>
           </TouchableOpacity>
 
-          <Text style={[styles.title, { color: colors.text }]}>Add Expense</Text>
-          <Text style={[styles.subtitle, { color: colors.muted }]}>Record an actual expense from your trip</Text>
+          <Text style={[styles.title, { color: colors.text }]}>
+            {isEditing ? 'Edit Expense' : 'Add Expense'}
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.muted }]}>
+            {isEditing ? 'Update your recorded trip expense' : 'Record an actual expense from your trip'}
+          </Text>
 
           <View style={styles.form}>
             <KalawInput
@@ -137,7 +170,13 @@ export default function AddExpenseScreen() {
             />
           </View>
 
-          <KalawButton label="Save Expense" onPress={handleSave} loading={saving} fullWidth size="lg" />
+          <KalawButton
+            label={isEditing ? 'Update Expense' : 'Save Expense'}
+            onPress={handleSave}
+            loading={saving}
+            fullWidth
+            size="lg"
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
